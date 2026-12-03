@@ -386,7 +386,7 @@ function telaImoveis() {
     html += `<div class="card click imv" data-a="imvVer:${i.id}"><img class="thumb" src="${i.fotos && i.fotos[0] ? i.fotos[0] : casaSVG}" alt="">
       <div style="flex:1"><div class="meta">${esc(i.cod)} · ${esc(i.tipo)} · ${esc(i.fin)}</div><h3>${esc(i.titulo)}</h3>
       <div class="row" style="margin-top:4px"><span class="preco">${brl(i.preco)}${i.fin === 'Aluguel' ? '/mês' : ''}</span><span class="meta">${esc(i.bairro)}</span></div>
-      <div class="row" style="margin-top:6px">${i.status !== 'Disponível' ? `<span class="chip warn">${esc(i.status)}</span>` : ''}${pb ? `<span class="chip bad">${pb} pendência${pb > 1 ? 's' : ''} na documentação</span>` : ''}${q ? `<span class="chip gold">${q} cliente${q > 1 ? 's' : ''} combina${q > 1 ? 'm' : ''}</span>` : ''}</div></div></div>`;
+      <div class="row" style="margin-top:6px">${i.status !== 'Disponível' ? `<span class="chip warn">${esc(i.status)}</span>` : ''}${pb ? `<span class="chip bad">${pb} pendência${pb > 1 ? 's' : ''} na documentação</span>` : ''}${q ? `<span class="chip gold">${q} cliente${q > 1 ? 's' : ''} combina${q > 1 ? 'm' : ''}</span>` : ''}</div><div class="row" style="margin-top:8px"><button class="btn sm gold" data-a="publicar:${i.id}">Publicar nas redes</button></div></div></div>`;
   }
   return html;
 }
@@ -406,7 +406,7 @@ function verImovel(id) {
     ${pb.length ? `<div class="aviso bad"><b>Atenção na documentação:</b> ${pb.map(x => esc(x[3])).join('; ')}.<br>Pode precisar de regularização antes da venda. <a href="#" data-p="${pb[0][2]}">Entenda</a> · <a href="${zap(ZAP_MONOLITOS, `Olá! Sou o corretor ${D.cfg.nome} e tenho um imóvel (${i.tipo}, ${i.bairro}, ${i.cidade}) com pendência na documentação: ${pb.map(x => x[3]).join('; ')}. Podem avaliar?`)}" target="_blank" rel="noopener">Falar com especialista em regularização</a></div>` : ''}
     <fieldset><legend>Checklist da documentação</legend>${CK.map(([k, t]) => `<div class="ck"><span>${t}</span><div class="tri" data-ck="${k}">${['ok', 'bad', 'nd'].map(s => `<button class="${(i.ck || {})[k] === s ? 's-' + s : ''}" data-s="${s}">${{ ok: 'Sim', bad: 'Não', nd: 'Não sei' }[s]}</button>`).join('')}</div></div>`).join('')}</fieldset>
     ${quem.length ? `<fieldset><legend>Clientes que procuram algo assim</legend>${quem.map(c => `<p style="margin:0 0 8px">${esc(c.nome)} ${c.fone ? `· <a href="${zap(c.fone, `Olá, ${c.nome.split(' ')[0]}! Tenho um imóvel com o seu perfil:\n\n${fichaTexto(i)}\n\n${D.cfg.nome} · CRECI ${D.cfg.creci}`)}" target="_blank" rel="noopener">enviar</a>` : ''}</p>`).join('')}</fieldset>` : ''}`,
-    [{ t: 'Editar', cls: 'ghost', fn: () => formImovel(i) }, { t: 'Imprimir ficha', cls: 'ghost', fn: () => imprimir(fichaDoc(i)) }, { t: 'Enviar no WhatsApp', cls: 'zap', href: 'https://wa.me/?text=' + encodeURIComponent(fichaTexto(i) + `\n\n${D.cfg.nome} · Corretor de Imóveis · CRECI ${D.cfg.creci}`) }]);
+    [{ t: 'Editar', cls: 'ghost', fn: () => formImovel(i) }, { t: 'Imprimir ficha', cls: 'ghost', fn: () => imprimir(fichaDoc(i)) }, { t: 'Publicar nas redes', cls: 'gold', fn: () => publicarRedes(i.id) }, { t: 'Enviar no WhatsApp', cls: 'zap', href: 'https://wa.me/?text=' + encodeURIComponent(fichaTexto(i) + `\n\n${D.cfg.nome} · Corretor de Imóveis · CRECI ${D.cfg.creci}`) }]);
   $('#fCorpo').querySelectorAll('.tri').forEach(t => t.onclick = e => { const b = e.target.closest('button'); if (!b) return; i.ck = i.ck || {}; i.ck[t.dataset.ck] = b.dataset.s; salvar(); render(); verImovel(i.id); });
   $('#fCorpo').querySelectorAll('[data-p]').forEach(a => a.onclick = e => { e.preventDefault(); verPilula(a.dataset.p); });
 }
@@ -778,6 +778,94 @@ function textoLocacao(d) {
   <p>E, por estarem de acordo, assinam o presente em vias de igual teor, na presença de duas testemunhas.</p>`;
 }
 
+/* ---------- publicar nas redes ---------- */
+const carregaImg = src => new Promise(ok => { const im = new Image(); im.onload = () => ok(im); im.onerror = () => ok(null); im.src = src; });
+function cobrir(ctx, im, x, y, w, h) { const s = Math.max(w / im.width, h / im.height), sw = w / s, sh = h / s; ctx.drawImage(im, (im.width - sw) / 2, (im.height - sh) / 2, sw, sh, x, y, w, h); }
+function rr(ctx, x, y, w, h, r) { ctx.beginPath(); ctx.moveTo(x + r, y); ctx.arcTo(x + w, y, x + w, y + h, r); ctx.arcTo(x + w, y + h, x, y + h, r); ctx.arcTo(x, y + h, x, y, r); ctx.arcTo(x, y, x + w, y, r); ctx.closePath(); }
+function linhas(ctx, txt, maxW, maxL) { const ws = String(txt).split(/\s+/), out = []; let l = ''; for (const w of ws) { const t = l ? l + ' ' + w : w; if (ctx.measureText(t).width > maxW && l) { out.push(l); l = w; } else l = t; } if (l) out.push(l); if (out.length > maxL) { out.length = maxL; out[maxL - 1] = out[maxL - 1].replace(/\s*\S*$/, '') + '…'; } return out; }
+const PET = '#2F4542', GOLD = '#C8A06B', CREME = '#FAF8F4';
+async function fontesProntas() { try { await Promise.all(['400 90px Marcellus', '600 44px Montserrat', '700 34px Montserrat', '500 30px Montserrat'].map(f => document.fonts.load(f))); } catch (e) {} }
+function semFoto(ctx, x, y, w, h) { const g = ctx.createLinearGradient(0, y, 0, y + h); g.addColorStop(0, '#3E5A56'); g.addColorStop(1, PET); ctx.fillStyle = g; ctx.fillRect(x, y, w, h); ctx.strokeStyle = GOLD; ctx.lineWidth = 10; const cx = x + w / 2, cy = y + h / 2; ctx.beginPath(); ctx.moveTo(cx - 170, cy); ctx.lineTo(cx, cy - 150); ctx.lineTo(cx + 170, cy); ctx.stroke(); ctx.strokeStyle = CREME; ctx.strokeRect(cx - 120, cy - 20, 240, 170); }
+async function arteCapa(i, H) {
+  const W = 1080, sT = H > 1500 ? 210 : 0, sB = H > 1500 ? 230 : 0, P = 480 + sB, fotoH = H - P, cv = document.createElement('canvas'); cv.width = W; cv.height = H; const ctx = cv.getContext('2d');
+  const foto = i.fotos && i.fotos[0] ? await carregaImg(i.fotos[0]) : null, lg = await carregaImg(logo());
+  if (foto) cobrir(ctx, foto, 0, 0, W, fotoH); else semFoto(ctx, 0, 0, W, fotoH);
+  const g = ctx.createLinearGradient(0, fotoH - 220, 0, fotoH); g.addColorStop(0, 'rgba(47,69,66,0)'); g.addColorStop(1, 'rgba(47,69,66,.85)'); ctx.fillStyle = g; ctx.fillRect(0, fotoH - 220, W, 220);
+  if (lg) { const lw = 400, lh = lw * lg.height / lg.width; ctx.fillStyle = 'rgba(250,248,244,.94)'; rr(ctx, 40, 40 + sT, lw + 56, lh + 40, 22); ctx.fill(); ctx.drawImage(lg, 68, 60 + sT, lw, lh); }
+  const selo = i.fin === 'Aluguel' ? 'PARA ALUGAR' : 'À VENDA'; ctx.font = '700 34px Montserrat, sans-serif'; const sw = ctx.measureText(selo).width + 56;
+  ctx.fillStyle = GOLD; rr(ctx, W - 40 - sw, 46 + sT, sw, 70, 35); ctx.fill(); ctx.fillStyle = PET; ctx.textBaseline = 'middle'; ctx.fillText(selo, W - 40 - sw + 28, 82 + sT);
+  ctx.fillStyle = PET; ctx.fillRect(0, fotoH, W, P); ctx.textBaseline = 'alphabetic';
+  ctx.fillStyle = GOLD; ctx.font = '400 96px Marcellus, Georgia, serif'; const pr = brl(i.preco).replace(',00', ''); ctx.fillText(pr, 60, fotoH + 120);
+  if (i.fin === 'Aluguel') { const pw = ctx.measureText(pr).width; ctx.font = '500 40px Montserrat, sans-serif'; ctx.fillText('/mês', 72 + pw, fotoH + 120); }
+  ctx.fillStyle = '#FFFFFF'; ctx.font = '600 46px Montserrat, sans-serif'; let y = fotoH + 192; for (const l of linhas(ctx, i.titulo, W - 120, 2)) { ctx.fillText(l, 60, y); y += 56; }
+  ctx.fillStyle = '#C9D3D0'; ctx.font = '500 34px Montserrat, sans-serif'; ctx.fillText([i.bairro, i.cidade].filter(Boolean).join(' · '), 60, y + 6);
+  const spec = [i.quartos ? i.quartos + ' quartos' : '', i.vagas ? i.vagas + (i.vagas > 1 ? ' vagas' : ' vaga') : '', i.construida ? i.construida + ' m² constr.' : i.area ? i.area + ' m²' : ''].filter(Boolean).join('   ·   ');
+  ctx.fillStyle = '#FFFFFF'; ctx.font = '600 34px Montserrat, sans-serif'; ctx.fillText(spec, 60, y + 62);
+  ctx.fillStyle = GOLD; ctx.fillRect(60, H - 92 - sB, W - 120, 2);
+  ctx.fillStyle = '#E6DECD'; ctx.font = '500 28px Montserrat, sans-serif'; ctx.fillText(`${D.cfg.nome} · CRECI ${D.cfg.creci}${D.cfg.fone ? ' · ' + D.cfg.fone : ''}`, 60, H - 44 - sB);
+  ctx.textAlign = 'right'; ctx.fillText(i.cod, W - 60, H - 44 - sB); ctx.textAlign = 'left';
+  return cv;
+}
+async function arteFoto(i, src, H, n, tot) {
+  const W = 1080, faixa = H > 1500 ? 360 : 130, cv = document.createElement('canvas'); cv.width = W; cv.height = H; const ctx = cv.getContext('2d');
+  const foto = await carregaImg(src), lg = await carregaImg(logo());
+  if (foto) cobrir(ctx, foto, 0, 0, W, H - faixa); ctx.fillStyle = CREME; ctx.fillRect(0, H - faixa, W, faixa);
+  if (lg) { const lw = 330, lh = lw * lg.height / lg.width; ctx.drawImage(lg, 50, H - faixa + 65 - lh / 2, lw, lh); }
+  ctx.fillStyle = PET; ctx.font = '600 32px Montserrat, sans-serif'; ctx.textAlign = 'right'; ctx.textBaseline = 'middle';
+  ctx.fillText(`${i.cod} · ${brl(i.preco).replace(',00', '')}${i.fin === 'Aluguel' ? '/mês' : ''}`, W - 50, H - faixa + 47);
+  ctx.fillStyle = '#66716F'; ctx.font = '500 26px Montserrat, sans-serif'; ctx.fillText(`CRECI ${D.cfg.creci} · ${n}/${tot}`, W - 50, H - faixa + 87);
+  return cv;
+}
+const semAcento = t => String(t || '').normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-zA-Z0-9]/g, '').toLowerCase();
+function legenda(i) {
+  const cid = semAcento((i.cidade || D.cfg.cidade).split(/[–-]/)[0]), tipo = semAcento(i.tipo), fin = i.fin === 'Aluguel' ? 'paraalugar' : 'avenda';
+  const spec = [i.quartos ? `🛏 ${i.quartos} quartos` : '', i.vagas ? `🚗 ${i.vagas} vaga${i.vagas > 1 ? 's' : ''}` : '', i.area ? `📐 ${i.area} m² de área${i.construida ? ` · ${i.construida} m² construídos` : ''}` : ''].filter(Boolean).join('\n');
+  return `🏡 ${i.titulo.toUpperCase()}
+📍 ${[i.bairro, i.cidade].filter(Boolean).join(', ')}
+
+${spec}
+💰 ${brl(i.preco)}${i.fin === 'Aluguel' ? '/mês' : ''}
+${i.desc ? '\n' + i.desc + '\n' : ''}
+📲 Agende sua visita${D.cfg.fone ? ` pelo WhatsApp ${D.cfg.fone}` : ' pelo direct'}.
+Cód. ${i.cod}
+
+${D.cfg.nome} · Corretor de Imóveis · CRECI ${D.cfg.creci}
+
+#${tipo}${fin} #imoveis${cid} #${cid} #${semAcento(i.bairro)}${cid} #corretordeimoveis #imoveis #${i.fin === 'Aluguel' ? 'aluguel' : 'venda'}`;
+}
+async function gerarArtes(i, formato, todas) {
+  await fontesProntas(); const H = formato === 'story' ? 1920 : 1350;
+  const cvs = [await arteCapa(i, H)];
+  if (todas && i.fotos) for (let k = 1; k < i.fotos.length; k++) cvs.push(await arteFoto(i, i.fotos[k], H, k + 1, i.fotos.length));
+  return cvs;
+}
+const paraArquivo = (cv, nome) => new Promise(ok => cv.toBlob(b => ok(new File([b], nome, { type: 'image/jpeg' })), 'image/jpeg', .9));
+function publicarRedes(id) {
+  const i = imv(id); if (!i) return; let cvs = [], formato = 'feed', todas = true;
+  abrir('Publicar nas redes', `
+    <div class="filtros" id="rdFmt"><button class="on" data-f="feed">Feed (4:5)</button><button data-f="story">Story / Status (9:16)</button></div>
+    ${i.fotos && i.fotos.length > 1 ? `<label class="row" style="margin:0 0 10px;font-size:14px"><input type="checkbox" id="rdTodas" checked style="width:20px;height:20px"> Carrossel com todas as ${i.fotos.length} fotos</label>` : ''}
+    ${!i.fotos || !i.fotos.length ? '<div class="aviso">Este imóvel ainda não tem fotos. A arte sai com uma ilustração; adicione fotos em Editar para um post mais forte.</div>' : ''}
+    ${!D.cfg.fone ? '<div class="aviso">Cadastre seu WhatsApp em Mais → Ajustes para ele aparecer na arte e na legenda.</div>' : ''}
+    <div class="fotos" id="rdPrev"><span class="meta">Gerando a arte…</span></div>
+    <label class="f">Legenda (pode editar)<textarea id="rdLeg" style="min-height:220px">${esc(legenda(i))}</textarea></label>
+    <p class="meta">No Instagram, a legenda não vai junto automaticamente: ao tocar em <b>Compartilhar</b>, ela é copiada. É só colar na hora de escrever a legenda.</p>`,
+    [{ t: 'Baixar imagens', cls: 'ghost', fn: baixar }, { t: 'Copiar legenda', cls: 'ghost', fn: copiar }, { t: 'Compartilhar', cls: 'gold', fn: compartilhar }]);
+  async function desenhar() { $('#rdPrev').innerHTML = '<span class="meta">Gerando a arte…</span>'; cvs = await gerarArtes(i, formato, todas); $('#rdPrev').innerHTML = cvs.map((c, k) => `<img src="${c.toDataURL('image/jpeg', .7)}" alt="Arte ${k + 1}" style="height:${formato === 'story' ? 300 : 240}px">`).join(''); }
+  async function copiar(silencioso) { try { await navigator.clipboard.writeText($('#rdLeg').value); if (silencioso !== true) toast('Legenda copiada.'); return true; } catch (e) { if (silencioso !== true) toast('Não deu para copiar: selecione o texto e copie.'); return false; } }
+  async function arquivos() { return Promise.all(cvs.map((c, k) => paraArquivo(c, `${i.cod}-${formato}-${k + 1}.jpg`))); }
+  async function baixar() { const fs = await arquivos(); fs.forEach((f, k) => setTimeout(() => { const a = document.createElement('a'); a.href = URL.createObjectURL(f); a.download = f.name; a.click(); }, k * 400)); toast(`${fs.length} imagem(ns) baixada(s).`); }
+  async function compartilhar() {
+    const ok = await copiar(true); const fs = await arquivos();
+    if (navigator.canShare && navigator.canShare({ files: fs })) {
+      try { await navigator.share({ files: fs, text: $('#rdLeg').value }); toast(ok ? 'Pronto! A legenda está copiada para colar.' : 'Compartilhado.'); } catch (e) { if (e.name !== 'AbortError') toast('Não foi possível compartilhar. Use "Baixar imagens".'); }
+    } else { toast('Este aparelho não compartilha imagens direto. Baixando as imagens…'); baixar(); }
+  }
+  $('#rdFmt').onclick = e => { const b = e.target.closest('button'); if (!b) return; formato = b.dataset.f; $('#rdFmt').querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b)); desenhar(); };
+  const t = $('#rdTodas'); if (t) t.onchange = () => { todas = t.checked; desenhar(); };
+  desenhar();
+}
+
 const ACOES = {
   filtro: f => { filtro = f; render(); },
   agNovo: () => formAgenda(), agEditar: id => formAgenda(D.agenda.find(a => a.id === id)),
@@ -791,7 +879,7 @@ const ACOES = {
     ? `<p>Gere o <b>Parecer Técnico de Avaliação Mercadológica</b> com a sua marca: amostras de mercado, tratamento dos dados e valor final, prontos em PDF.</p><p class="meta">O PTAM é o documento de avaliação próprio do corretor (Resolução COFECI 1.066/2007). O registro no CNAI é opcional, mas dá mais peso ao parecer.</p><div class="aviso">Disponível no <b>Plano Pro</b>.</div>`
     : `<p>Encontre telefone e endereço atualizados de proprietários e clientes a partir do CPF ou CNPJ, direto no app.</p><p class="meta">Cada consulta é registrada com a finalidade, como pede a LGPD. Funciona com créditos.</p><div class="aviso">Disponível no <b>Plano Premium</b>.</div>`, []),
   comNova: () => formComissao(), comEditar: id => formComissao(D.comissoes.find(c => c.id === id)),
-  pil: verPilula, ptNovo: () => formPTAM(),
+  pil: verPilula, publicar: id => publicarRedes(id), ptNovo: () => formPTAM(),
   cfgSalvar: () => { document.querySelectorAll('#cfgForm [name]').forEach(el => D.cfg[el.name] = el.value.trim()); salvar(); render(); toast('Dados salvos.'); },
   logoPadrao: () => { D.cfg.logo = ''; salvar(); render(); },
   backup: () => { const b = new Blob([JSON.stringify(D)], { type: 'application/json' }); const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = `imovelcase-backup-${hoje()}.json`; a.click(); toast('Cópia gerada.'); },

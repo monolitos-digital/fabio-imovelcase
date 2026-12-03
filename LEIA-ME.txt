@@ -1,0 +1,25 @@
+ImóvelCase — app de teste do Fabio de Oliveira (Plano Básico)
+Monólitos Digital · 03/12/2026
+
+ARQUIVOS (todos na raiz do repositório)
+index.html · sw.js · manifest.json · icon-192.png · icon-512.png · icon-maskable-512.png · apple-touch-icon.png
+
+PUBLICAR NO GITHUB PAGES (mesmo modelo do DentalClic)
+1. Criar a organização "fabio-imoveis" e, dentro dela, o repositório "fabio-imoveis.github.io" (público).
+2. Abrir a tela de envio (github.com/fabio-imoveis/fabio-imoveis.github.io/upload/main),
+   arrastar os 7 arquivos e clicar em Commit changes.
+3. Esperar 1 a 3 minutos. Endereço do app: https://fabio-imoveis.github.io
+   (depois: apontar fabio.imovelcase.com.br para o repositório).
+
+ATUALIZAR
+O sw.js é "rede primeiro": para atualizar, basta enviar o novo index.html. Não precisa mudar versão.
+
+INSTALAR NO CELULAR
+Android (Chrome): abrir o endereço > menu ⋮ > Instalar app / Adicionar à tela inicial.
+iPhone (Safari): abrir o endereço > Compartilhar > Adicionar à Tela de Início.
+
+OBSERVAÇÕES DO TESTE
+- Dados ficam só no aparelho (modo local). Clientes e imóveis "(exemplo)" são fictícios.
+  Em Mais > Ajustes dá para apagar tudo e começar do zero, e baixar cópia de segurança.
+- PTAM (Plano Pro) e consulta CPF/CNPJ (Plano Premium) aparecem bloqueados, como vitrine.
+- Textos dos documentos são modelos de referência: revisar com advogado antes do uso real.

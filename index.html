@@ -447,6 +447,8 @@ const TIPOS = {
   visita: { n: 'Ficha de visita', d: 'O cliente declara que conheceu o imóvel por você. Protege sua comissão.', partes: [['visitante', 'Visitante'], ['corretor', 'Corretor(a)']] },
   proposta: { n: 'Proposta de compra', d: 'Valor, forma de pagamento e validade da oferta do comprador.', partes: [['proponente', 'Proponente'], ['corretor', 'Corretor(a)'], ['aceite', 'Aceite do proprietário(a)']] },
   ptam: { n: 'Parecer de avaliação (PTAM)', d: '', partes: [['corretor', 'Corretor(a) avaliador(a)']] },
+  promessa: { n: 'Promessa de compra e venda', d: 'Preço, sinal, saldo, prazo da escritura, posse e multa. Puxa partes e imóvel do cadastro.', partes: d => [['vendedor', 'Promitente vendedor(a)'], ...(d.conjVend ? [['conjVend', 'Cônjuge do(a) vendedor(a)']] : []), ['comprador', 'Promitente comprador(a)'], ...(d.conjComp ? [['conjComp', 'Cônjuge do(a) comprador(a)']] : []), ['corretor', 'Corretor(a)'], ['t1', 'Testemunha 1'], ['t2', 'Testemunha 2']] },
+  locacao: { n: 'Contrato de locação', d: 'Locação residencial pela Lei do Inquilinato: prazo, aluguel, reajuste e garantia.', partes: d => [['locador', 'Locador(a)'], ['locatario', 'Locatário(a)'], ...(d.garantia === 'fiador' ? [['fiador', 'Fiador(a)']] : []), ['corretor', 'Corretor(a)'], ['t1', 'Testemunha 1'], ['t2', 'Testemunha 2']] },
   recibo: { n: 'Recibo', d: 'Recibo de sinal, comissão ou outro valor, com valor por extenso.', partes: [['recebedor', 'Quem recebe']] }
 };
 function telaDocs() {
@@ -456,8 +458,8 @@ function telaDocs() {
   const lista = [...D.docs].sort((a, b) => b.data.localeCompare(a.data));
   if (!lista.length) html += `<div class="vazio">Nenhum documento emitido ainda.</div>`;
   for (const d of lista) {
-    const c = cli(d.cliente), i = imv(d.imovel), t = TIPOS[d.tipo], n = t.partes.filter(([k]) => d.ass && d.ass[k]).length;
-    html += `<div class="card click" data-a="docVer:${d.id}"><div class="row" style="justify-content:space-between"><h3>${t.n}</h3><span class="chip ${n === t.partes.length ? 'ok' : 'warn'}">${n}/${t.partes.length} assinaturas</span></div>
+    const c = cli(d.cliente), i = imv(d.imovel), t = TIPOS[d.tipo], pt = partesDe(d), n = pt.filter(([k]) => d.ass && d.ass[k]).length;
+    html += `<div class="card click" data-a="docVer:${d.id}"><div class="row" style="justify-content:space-between"><h3>${t.n}</h3><span class="chip ${n === pt.length ? 'ok' : 'warn'}">${n}/${pt.length} assinaturas</span></div>
       <div class="meta">${dataBR(d.data)} · ${esc(c ? c.nome : d.pagador || d.solicitanteNome || '—')}${i ? ' · ' + esc(i.cod) : ''}</div></div>`;
   }
   return html + `<p class="meta" style="margin-top:12px">Modelos de referência. Revise os textos com seu advogado antes do uso com clientes reais.</p>`;
@@ -468,9 +470,12 @@ function formDoc(tipo, d = {}) {
   if (tipo === 'autorizacao') { const i = imv(d.imovel); corpo = `${sel('Imóvel', 'imovel', d.imovel, opsImv('— escolha —'))}${sel('Proprietário(a)', 'cliente', d.cliente || (i && i.prop), opsCli('— escolha —'))}<div class="cols">${campo('Valor de venda (R$)', 'valor', d.valor || (i && i.preco) || '', 'text', 'inputmode="decimal"')}${campo('Comissão (%)', 'pct', d.pct || 6, 'text', 'inputmode="decimal"')}${campo('Prazo (dias)', 'prazo', d.prazo || 90, 'number')}${sel('Exclusividade', 'exclusiva', d.exclusiva || 'sim', [['sim', 'Com exclusividade'], ['nao', 'Sem exclusividade']])}</div>`; }
   if (tipo === 'visita') corpo = `${sel('Visitante (cliente)', 'cliente', d.cliente, opsCli('— escolha —'))}${sel('Imóvel visitado', 'imovel', d.imovel, opsImv('— escolha —'))}${sel('Outro imóvel visitado (opcional)', 'imovel2', d.imovel2, opsImv())}`;
   if (tipo === 'proposta') corpo = `${sel('Proponente (comprador)', 'cliente', d.cliente, opsCli('— escolha —'))}${sel('Imóvel', 'imovel', d.imovel, opsImv('— escolha —'))}<div class="cols">${campo('Valor ofertado (R$)', 'valor', d.valor || '', 'text', 'inputmode="decimal"')}${campo('Sinal (R$)', 'sinal', d.sinal || '', 'text', 'inputmode="decimal"')}${campo('Validade (dias)', 'validade', d.validade || 5, 'number')}</div>${area('Forma de pagamento', 'pagamento', d.pagamento || 'Sinal na assinatura do contrato e saldo por financiamento bancário.')}${area('Condições (opcional)', 'condicoes', d.condicoes)}`;
+  if (tipo === 'promessa') corpo = formPromessa(d, imv(d.imovel));
+  if (tipo === 'locacao') corpo = formLocacao(d, imv(d.imovel));
   if (tipo === 'recibo') corpo = `${sel('Pagador (cliente cadastrado)', 'cliente', d.cliente, opsCli('— outro / digitar abaixo —'))}${campo('Ou nome do pagador', 'pagador', d.pagador)}${campo('CPF/CNPJ do pagador', 'docPag', d.docPag)}<div class="cols">${campo('Valor (R$)', 'valor', d.valor || '', 'text', 'inputmode="decimal"')}${sel('Quem recebe', 'recebedor', d.recebedor || 'corretor', [['corretor', 'Eu (corretor)'], ['outro', 'Outra pessoa']])}${campo('Nome de quem recebe (se outra pessoa)', 'nomeRec', d.nomeRec)}</div>${campo('Referente a', 'referente', d.referente || 'comissão de corretagem', 'text')}${sel('Imóvel (opcional)', 'imovel', d.imovel, opsImv())}`;
   corpo += campo('Data do documento', 'data', d.data || hoje(), 'date');
   abrir(d.id ? 'Editar · ' + t.n : t.n, corpo, [{ t: 'Gerar documento', fn: () => { const v = ler(); if (tipo !== 'recibo' && !v.cliente) return toast('Escolha o cliente.'); if (d.id) Object.assign(d, v); else { d = { id: uid(), tipo, ass: {}, ...v }; D.docs.push(d); } salvar(); render(); verDoc(d.id); } }]);
+  if (tipo === 'promessa' || tipo === 'locacao') { const si = $('#fCorpo [name=imovel]'); si.onchange = () => { const i = imv(si.value); if (!i) return; const dono = $('#fCorpo [name=' + (tipo === 'promessa' ? 'vendedor' : 'locador') + ']'), val = $('#fCorpo [name=valor]'); if (i.prop && !dono.value) dono.value = i.prop; if (!val.value) val.value = i.preco || ''; }; }
 }
 function cabecalho() { const c = D.cfg; return `<div class="cab"><img src="${logo()}" alt=""><div>${esc(c.nome)}<br>Corretor de Imóveis · CRECI ${esc(c.creci)}${c.fone ? '<br>' + esc(c.fone) : ''}${c.email ? '<br>' + esc(c.email) : ''}</div></div>`; }
 const descImv = i => i ? `(${i.tipo.toLowerCase()}) localizado em ${[i.end, i.bairro, i.cidade].filter(Boolean).join(', ')}${i.area ? `, com ${i.area} m² de área` : ''}${i.matricula ? `, matrícula nº ${i.matricula}${i.cartorio ? ' do ' + i.cartorio : ''}` : ''}` : '____________________';
@@ -510,15 +515,17 @@ function textoDoc(d) {
     <p>Para clareza, firmo o presente recibo.</p><p><b>Recebedor:</b> ${esc(rec)}</p>`;
     nomes = { recebedor: d.recebedor === 'outro' ? (d.nomeRec || 'Recebedor') : cfg.nome };
   }
+  if (d.tipo === 'promessa') { const v = cli(d.vendedor); h = textoPromessa(d); nomes = { vendedor: v ? v.nome : 'Promitente vendedor(a)', conjVend: d.conjVend, comprador: c ? c.nome : 'Promitente comprador(a)', conjComp: d.conjComp, corretor: `${cfg.nome} · CRECI ${cfg.creci}`, t1: nomeTest(d, 1), t2: nomeTest(d, 2) }; }
+  if (d.tipo === 'locacao') { const l = cli(d.locador); h = textoLocacao(d); nomes = { locador: l ? l.nome : 'Locador(a)', locatario: c ? c.nome : 'Locatário(a)', fiador: d.fiador || 'Fiador(a)', corretor: `${cfg.nome} · CRECI ${cfg.creci}`, t1: nomeTest(d, 1), t2: nomeTest(d, 2) }; }
   if (d.tipo === 'ptam') { h = ptamCorpo(d); nomes = { corretor: `${cfg.nome} · CRECI ${cfg.creci}${cfg.cnai ? ' · CNAI ' + cfg.cnai : ''}` }; }
   const t = TIPOS[d.tipo];
   return `<div class="doc">${cabecalho()}${h}<p style="margin-top:16px">${esc(cfg.cidade)}, ${dataExtenso(d.data)}.</p>
-    <div class="ass">${t.partes.map(([k, r]) => `<div>${d.ass && d.ass[k] ? `<img src="${d.ass[k]}" alt="">` : '<div style="height:64px"></div>'}<div class="ln">${esc(nomes[k] || r)}<br>${r}</div></div>`).join('')}</div>
+    <div class="ass">${partesDe(d).map(([k, r]) => `<div>${d.ass && d.ass[k] ? `<img src="${d.ass[k]}" alt="">` : '<div style="height:64px"></div>'}<div class="ln">${esc(nomes[k] || r)}<br>${r}</div></div>`).join('')}</div>
     <p class="rp">Documento gerado no app ImóvelCase</p></div>`;
 }
 function verDoc(id) {
   const d = D.docs.find(x => x.id === id); if (!d) return; const t = TIPOS[d.tipo], c = cli(d.cliente);
-  abrir(t.n, `<div class="row" style="margin-bottom:10px">${t.partes.map(([k, r]) => `<button class="btn sm ${d.ass && d.ass[k] ? 'ghost' : 'gold'}" data-sig="${k}">${d.ass && d.ass[k] ? '✓ ' : ''}Assinar: ${r}</button>`).join('')}</div>${textoDoc(d)}`,
+  abrir(t.n, `<div class="row" style="margin-bottom:10px">${partesDe(d).map(([k, r]) => `<button class="btn sm ${d.ass && d.ass[k] ? 'ghost' : 'gold'}" data-sig="${k}">${d.ass && d.ass[k] ? '✓ ' : ''}Assinar: ${r}</button>`).join('')}</div>${textoDoc(d)}`,
     [{ t: 'Excluir', cls: 'danger', fn: () => { D.docs = D.docs.filter(x => x.id !== d.id); salvar(); fechar(); render(); } },
      { t: 'Editar', cls: 'ghost', fn: () => formDoc(d.tipo, d) },
      ...(c && c.fone ? [{ t: 'Avisar no WhatsApp', cls: 'zap', href: zap(c.fone, `Olá, ${c.nome.split(' ')[0]}! Segue a ${t.n.toLowerCase()} que preparamos. Vou te enviar o PDF por aqui.\n\n${D.cfg.nome} · CRECI ${D.cfg.creci}`) }] : []),
@@ -526,7 +533,7 @@ function verDoc(id) {
   $('#fCorpo').querySelectorAll('[data-sig]').forEach(b => b.onclick = () => assinar(d, b.dataset.sig));
 }
 function assinar(d, k) {
-  const r = TIPOS[d.tipo].partes.find(p => p[0] === k)[1];
+  const r = partesDe(d).find(p => p[0] === k)[1];
   abrir('Assinatura: ' + r, `<p class="meta">Peça para a pessoa assinar com o dedo no quadro abaixo.</p><canvas class="sigpad" id="sig"></canvas>`,
     [{ t: 'Limpar', cls: 'ghost', fn: () => ctx.clearRect(0, 0, cv.width, cv.height) }, { t: 'Voltar', cls: 'ghost', fn: () => verDoc(d.id) },
      { t: 'Salvar assinatura', fn: () => { if (!riscou) return toast('O quadro está vazio.'); d.ass = d.ass || {}; d.ass[k] = cv.toDataURL('image/png'); salvar(); render(); verDoc(d.id); toast('Assinatura registrada.'); } }]);
@@ -707,6 +714,68 @@ function formPTAM(d = {}) {
 function ptamExemplo(imovelId, propNome) {
   return { id: uid(), tipo: 'ptam', ass: {}, data: hoje(), vistoria: hoje(), solicitanteNome: propNome, cliente: '', imovel: imovelId, objetivo: OBJETIVOS[0], prop: propNome, matricula: '1.234', cartorio: 'Registro de Imóveis de Quixadá', end: 'Rua de exemplo, 100, Centro, Quixadá – CE', areaTerreno: 200, areaConst: 120, areaRef: 'construida', padrao: 'Normal', conservacao: 'Bom', medidas: '10,00 m de frente por 20,00 m de fundos (exemplo).', benfeitorias: 'Casa térrea, 3 quartos (1 suíte), sala, cozinha, área de serviço, garagem para 2 carros.', vizinhanca: 'Área residencial central, ruas pavimentadas, água, energia e coleta de lixo; comércio e escolas próximos.', aproveitamento: 'Residencial unifamiliar.', fOferta: 0.9,
     amostras: [{ end: 'Casa no Centro (exemplo)', fonte: 'Anúncio em portal', tipo: 'Oferta', valor: 230000, area: 110 }, { end: 'Casa no Centro (exemplo)', fonte: 'Corretor parceiro', tipo: 'Oferta', valor: 280000, area: 135 }, { end: 'Casa próxima à praça (exemplo)', fonte: 'Venda registrada', tipo: 'Transação', valor: 235000, area: 120 }, { end: 'Casa no Centro (exemplo)', fonte: 'Anúncio em portal', tipo: 'Oferta', valor: 310000, area: 140, fPad: 0.95 }, { end: 'Casa em condomínio (exemplo)', fonte: 'Anúncio em portal', tipo: 'Oferta', valor: 400000, area: 125 }] };
+}
+
+/* ---------- contratos: promessa de compra e venda e locação ---------- */
+const partesDe = d => { const t = TIPOS[d.tipo]; return typeof t.partes === 'function' ? t.partes(d) : t.partes; };
+const TESTEMUNHAS = d => `<fieldset><legend>Testemunhas (opcional)</legend><div class="cols">${campo('Testemunha 1 — nome', 't1', d.t1)}${campo('Testemunha 1 — CPF', 't1cpf', d.t1cpf)}${campo('Testemunha 2 — nome', 't2', d.t2)}${campo('Testemunha 2 — CPF', 't2cpf', d.t2cpf)}</div></fieldset>`;
+const nomeTest = (d, n) => d['t' + n] ? `${d['t' + n]}${d['t' + n + 'cpf'] ? ' · CPF ' + d['t' + n + 'cpf'] : ''}` : `Testemunha ${n}`;
+function formPromessa(d, i) {
+  return `${sel('Imóvel', 'imovel', d.imovel, opsImv('— escolha —'))}
+  <div class="cols">${sel('Promitente vendedor(a)', 'vendedor', d.vendedor || (i && i.prop), opsCli('— escolha —'))}${campo('Cônjuge do(a) vendedor(a), se casado(a)', 'conjVend', d.conjVend)}${sel('Promitente comprador(a)', 'cliente', d.cliente, opsCli('— escolha —'))}${campo('Cônjuge do(a) comprador(a), se casado(a)', 'conjComp', d.conjComp)}</div>
+  <div class="cols">${campo('Preço total (R$)', 'valor', d.valor || (i && i.fin === 'Venda' ? i.preco : '') || '', 'text', 'inputmode="decimal"')}${campo('Sinal na assinatura (R$)', 'sinal', d.sinal || '', 'text', 'inputmode="decimal"')}${campo('Prazo para a escritura (dias)', 'prazoEsc', d.prazoEsc || 60, 'number')}${campo('Multa por desistência (% do preço)', 'multa', d.multa || 10, 'text', 'inputmode="decimal"')}</div>
+  ${area('Pagamento do saldo', 'pagamento', d.pagamento || 'Saldo por financiamento bancário em nome do(a) comprador(a), a ser pago diretamente ao(à) vendedor(a) pela instituição financeira.')}
+  <div class="cols">${sel('Entrega da posse', 'posse', d.posse || 'escritura', [['escritura', 'Na assinatura da escritura'], ['assinatura', 'Na assinatura deste contrato'], ['quitacao', 'Na quitação do preço']])}${campo('Comissão de corretagem (%)', 'pct', d.pct ?? 6, 'text', 'inputmode="decimal"')}${sel('Comissão paga por', 'pagaCom', d.pagaCom || 'vendedor', [['vendedor', 'Vendedor(a)'], ['comprador', 'Comprador(a)']])}</div>
+  ${area('Ônus ou observações sobre o imóvel (opcional)', 'onus', d.onus)}${TESTEMUNHAS(d)}`;
+}
+function formLocacao(d, i) {
+  return `${sel('Imóvel', 'imovel', d.imovel, opsImv('— escolha —'))}
+  <div class="cols">${sel('Locador(a)', 'locador', d.locador || (i && i.prop), opsCli('— escolha —'))}${sel('Locatário(a)', 'cliente', d.cliente, opsCli('— escolha —'))}</div>
+  <div class="cols">${campo('Aluguel mensal (R$)', 'valor', d.valor || (i && i.fin === 'Aluguel' ? i.preco : '') || '', 'text', 'inputmode="decimal"')}${campo('Dia do vencimento', 'venc', d.venc || 10, 'number')}${campo('Prazo (meses)', 'meses', d.meses || 30, 'number')}${campo('Início', 'inicio', d.inicio || hoje(), 'date')}${sel('Reajuste anual pelo', 'indice', d.indice || 'IPCA', ['IPCA', 'IGP-M', 'INPC'])}</div>
+  ${campo('Forma de pagamento', 'formaPag', d.formaPag || 'PIX ou depósito na conta indicada pelo(a) locador(a)')}
+  <fieldset><legend>Garantia (só uma, por lei)</legend><div class="cols">${sel('Tipo de garantia', 'garantia', d.garantia || 'caucao', [['caucao', 'Caução em dinheiro'], ['fiador', 'Fiador'], ['seguro', 'Seguro-fiança'], ['nenhuma', 'Sem garantia']])}${campo('Caução: nº de aluguéis (máx. 3)', 'caucaoMeses', d.caucaoMeses || 3, 'number', 'min="1" max="3"')}${campo('Fiador: nome', 'fiador', d.fiador)}${campo('Fiador: CPF', 'fiadorCpf', d.fiadorCpf)}</div></fieldset>
+  ${TESTEMUNHAS(d)}`;
+}
+function addMeses(s, n) { const d = parseD(s); d.setMonth(d.getMonth() + num(n)); d.setDate(d.getDate() - 1); return hoje(d); }
+function textoPromessa(d) {
+  const cfg = D.cfg, i = imv(d.imovel), v = cli(d.vendedor), c = cli(d.cliente);
+  const saldo = num(d.valor) - num(d.sinal);
+  const posse = { escritura: 'na data da assinatura da escritura pública', assinatura: 'na data da assinatura deste contrato', quitacao: 'na data da quitação integral do preço' }[d.posse];
+  const cl = (n, t) => `<p><b>CLÁUSULA ${n}ª — ${t}</b></p>`;
+  return `<h2>CONTRATO PARTICULAR DE PROMESSA DE COMPRA E VENDA DE IMÓVEL</h2>
+  <p><b>PROMITENTE VENDEDOR(A):</b> ${quem(v)}${d.conjVend ? `, e seu cônjuge <b>${esc(d.conjVend)}</b>` : ''}.</p>
+  <p><b>PROMITENTE COMPRADOR(A):</b> ${quem(c)}${d.conjComp ? `, e seu cônjuge <b>${esc(d.conjComp)}</b>` : ''}.</p>
+  <p><b>INTERVENIENTE CORRETOR(A):</b> ${esc(cfg.nome)}, corretor(a) de imóveis, CRECI ${esc(cfg.creci)}.</p>
+  <p>As partes acima ajustam a presente promessa de compra e venda, nas cláusulas a seguir.</p>
+  ${cl(1, 'DO OBJETO')}<p>O(A) PROMITENTE VENDEDOR(A) declara ser legítimo(a) proprietário(a) do imóvel ${esc(descImv(i))}, e promete vendê-lo ao(à) PROMITENTE COMPRADOR(A), livre e desembaraçado de quaisquer ônus${d.onus ? `, ressalvado o seguinte: ${esc(d.onus)}` : ''}.</p>
+  ${cl(2, 'DO PREÇO E DA FORMA DE PAGAMENTO')}<p>O preço total é de <b>${brl(d.valor)}</b> (${extenso(d.valor)}), pago da seguinte forma: ${num(d.sinal) ? `a) <b>${brl(d.sinal)}</b> (${extenso(d.sinal)}) como sinal e princípio de pagamento, na assinatura deste contrato, servindo este instrumento como recibo; b) o saldo de <b>${brl(saldo)}</b> (${extenso(saldo)}): ` : ''}${esc(d.pagamento)}</p>
+  ${cl(3, 'DA ESCRITURA E DO REGISTRO')}<p>A escritura pública definitiva será lavrada em até ${esc(d.prazoEsc)} dias após a quitação do preço, em Tabelionato de Notas escolhido pelo(a) PROMITENTE COMPRADOR(A), obrigando-se o(a) PROMITENTE VENDEDOR(A) a apresentar as certidões necessárias. As despesas com ITBI, escritura e registro correm por conta do(a) PROMITENTE COMPRADOR(A) (art. 490 do Código Civil).</p>
+  ${cl(4, 'DA POSSE E DOS ENCARGOS')}<p>A posse do imóvel será transmitida ${posse}. Até essa data, IPTU, condomínio, água, energia e demais encargos são de responsabilidade do(a) PROMITENTE VENDEDOR(A); a partir dela, do(a) PROMITENTE COMPRADOR(A).</p>
+  ${cl(5, 'DA IRRETRATABILIDADE')}<p>Este contrato é celebrado em caráter irrevogável e irretratável, sem direito de arrependimento, obrigando as partes, seus herdeiros e sucessores (arts. 1.417 e 1.418 do Código Civil).</p>
+  ${cl(6, 'DO INADIMPLEMENTO')}<p>A parte que der causa à rescisão deste contrato pagará à outra multa de ${esc(d.multa)}% (${Number.isInteger(num(d.multa)) ? inteiro(num(d.multa)) : esc(d.multa)} por cento) sobre o preço total, sem prejuízo das perdas e danos comprovados.</p>
+  ${cl(7, 'DA CORRETAGEM')}<p>O negócio foi intermediado pelo(a) corretor(a) acima identificado(a), a quem é devida comissão de ${esc(d.pct)}% sobre o preço, paga pelo(a) ${d.pagaCom === 'comprador' ? 'PROMITENTE COMPRADOR(A)' : 'PROMITENTE VENDEDOR(A)'}, devida com a assinatura deste contrato (art. 725 do Código Civil).</p>
+  ${cl(8, 'DO FORO')}<p>Fica eleito o foro da comarca de ${esc((cfg.cidade || '').split(/[–-]/)[0].trim() || '__________')} para dirimir questões oriundas deste contrato.</p>
+  <p>E, por estarem de acordo, assinam o presente em vias de igual teor, na presença de duas testemunhas.</p>`;
+}
+function textoLocacao(d) {
+  const cfg = D.cfg, i = imv(d.imovel), l = cli(d.locador), c = cli(d.cliente);
+  const fim = addMeses(d.inicio, d.meses), cl = (n, t) => `<p><b>CLÁUSULA ${n}ª — ${t}</b></p>`;
+  const cauM = Math.min(3, Math.max(1, num(d.caucaoMeses) || 1)), cauV = cauM * num(d.valor);
+  const gar = { caucao: `caução em dinheiro equivalente a ${cauM} aluguel(éis), no valor de <b>${brl(cauV)}</b> (${extenso(cauV)}), entregue na assinatura deste contrato e devolvida ao final da locação, corrigida, descontados eventuais débitos (art. 38 da Lei nº 8.245/1991)`, fiador: `fiança prestada por <b>${esc(d.fiador || '____________________')}</b>${d.fiadorCpf ? `, CPF ${esc(d.fiadorCpf)}` : ''}, que assina este contrato como fiador(a) e principal pagador(a), respondendo solidariamente por todas as obrigações do(a) LOCATÁRIO(A) até a efetiva entrega das chaves`, seguro: 'seguro-fiança locatícia contratado pelo(a) LOCATÁRIO(A), em favor do(a) LOCADOR(A), mantido durante toda a locação', nenhuma: 'nenhuma garantia, por opção das partes' }[d.garantia];
+  return `<h2>CONTRATO DE LOCAÇÃO RESIDENCIAL</h2>
+  <p><b>LOCADOR(A):</b> ${quem(l)}.</p><p><b>LOCATÁRIO(A):</b> ${quem(c)}.</p>
+  <p><b>INTERMEDIAÇÃO:</b> ${esc(cfg.nome)}, corretor(a) de imóveis, CRECI ${esc(cfg.creci)}.</p>
+  <p>As partes ajustam a presente locação, regida pela Lei nº 8.245/1991, nas cláusulas a seguir.</p>
+  ${cl(1, 'DO OBJETO E DA DESTINAÇÃO')}<p>O(A) LOCADOR(A) dá em locação ao(à) LOCATÁRIO(A) o imóvel ${esc(descImv(i))}, destinado exclusivamente a fins residenciais.</p>
+  ${cl(2, 'DO PRAZO')}<p>A locação terá prazo de ${esc(d.meses)} meses, de ${dataBR(d.inicio)} a ${dataBR(fim)}.</p>
+  ${cl(3, 'DO ALUGUEL')}<p>O aluguel mensal é de <b>${brl(d.valor)}</b> (${extenso(d.valor)}), com vencimento todo dia ${esc(d.venc)}, pago por ${esc(d.formaPag)}. O atraso sujeita o(a) LOCATÁRIO(A) a multa de 10% e juros de 1% ao mês sobre o valor devido.</p>
+  ${cl(4, 'DO REAJUSTE')}<p>O aluguel será reajustado a cada 12 meses pela variação acumulada do ${esc(d.indice)} ou, na sua falta, por índice oficial que o substitua.</p>
+  ${cl(5, 'DOS ENCARGOS')}<p>Correm por conta do(a) LOCATÁRIO(A) o IPTU, as despesas ordinárias de condomínio, água, energia, gás e demais consumos do imóvel; as despesas extraordinárias de condomínio cabem ao(à) LOCADOR(A) (arts. 22 e 23 da Lei nº 8.245/1991).</p>
+  ${cl(6, 'DA GARANTIA')}<p>Em garantia das obrigações deste contrato, as partes adotam ${gar}. É vedada mais de uma modalidade de garantia no mesmo contrato.</p>
+  ${cl(7, 'DA VISTORIA E DA CONSERVAÇÃO')}<p>O imóvel é entregue no estado descrito no termo de vistoria de entrada, que integra este contrato. O(A) LOCATÁRIO(A) se obriga a conservá-lo e a devolvê-lo no mesmo estado, ressalvado o desgaste natural do uso. Benfeitorias e alterações dependem de autorização por escrito do(a) LOCADOR(A).</p>
+  ${cl(8, 'DA DEVOLUÇÃO ANTECIPADA')}<p>Se o(a) LOCATÁRIO(A) devolver o imóvel antes do fim do prazo, pagará multa equivalente a 3 (três) aluguéis, reduzida proporcionalmente ao tempo de contrato já cumprido (art. 4º da Lei nº 8.245/1991).</p>
+  ${cl(9, 'DO FORO')}<p>Fica eleito o foro da comarca de ${esc((cfg.cidade || '').split(/[–-]/)[0].trim() || '__________')} para dirimir questões oriundas deste contrato.</p>
+  <p>E, por estarem de acordo, assinam o presente em vias de igual teor, na presença de duas testemunhas.</p>`;
 }
 
 const ACOES = {

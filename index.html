@@ -102,6 +102,7 @@ legend{font-family:Marcellus,serif;color:var(--gold2);padding:0 6px}
 .step{display:flex;flex-direction:column;gap:4px;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:8px 10px;font-size:13px;color:var(--mute)}
 .step div{display:flex;align-items:center;justify-content:space-between}.step button{width:36px;height:36px;border-radius:10px;border:1px solid var(--line);background:var(--soft);font-size:20px;color:var(--pet);cursor:pointer}
 .step input{width:38px;text-align:center;border:0;background:transparent;font-size:17px;font-weight:600}
+.modos{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin-bottom:12px}.modos button{border:1px solid var(--line);background:var(--card);border-radius:12px;padding:8px 6px;cursor:pointer;min-height:56px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px}.modos button b{font-size:13px;color:var(--pet)}.modos button small{font-size:11px;color:var(--mute)}.modos button.on{background:var(--pet);border-color:var(--pet)}.modos button.on b,.modos button.on small{color:#fff}
 .itens{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px}.it{position:relative}.it input{position:absolute;opacity:0;inset:0;cursor:pointer}.it span{display:inline-block;padding:7px 12px;border-radius:99px;border:1px solid var(--line);background:var(--card);font-size:13px;min-height:36px;line-height:20px}
 .it input:checked+span{background:var(--pet);color:#fff;border-color:var(--pet)}.it input:focus-visible+span{outline:3px solid var(--gold)}
 .ajuda summary{cursor:pointer;list-style:none}.ajuda summary::-webkit-details-marker{display:none}.ajuda summary h3:after{content:" +";color:var(--gold2)}.ajuda[open] summary h3:after{content:" −"}.ajuda ol{margin:10px 0 0;padding-left:20px}.ajuda li{margin-bottom:6px}
@@ -977,55 +978,69 @@ function abertura() {
 /* ---------- calculadora de área (medidas de trena) ---------- */
 const heron = (a, b, c) => { const s = (a + b + c) / 2, v = s * (s - a) * (s - b) * (s - c); return v > 0 ? Math.sqrt(v) : NaN; };
 const m2 = v => num(v).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const NOMES4 = ['frente', 'lado direito', 'fundo', 'lado esquerdo'];
+const nomeLado = (n, i) => n === 4 ? NOMES4[i] : i === 0 ? 'frente' : '';
 function calcArea(st) {
   if (st.modo === 'ret') { const f = num(st.frente), p = num(st.prof); if (!f || !p) return null; return { area: f * p, perim: 2 * (f + p), txt: `Frente ${m2(f)} m × profundidade ${m2(p)} m`, pts: [[0, 0], [f, 0], [f, p], [0, p]], lab: [`${m2(f)} m`, `${m2(p)} m`, `${m2(f)} m`, `${m2(p)} m`] }; }
-  if (st.modo === 'quad') {
-    const a = num(st.frente), b = num(st.ldir), c = num(st.fundo), d = num(st.lesq), e = num(st.diag); if (!a || !b || !c || !d || !e) return null;
-    const t1 = heron(a, b, e), t2 = heron(c, d, e); if (isNaN(t1) || isNaN(t2)) return { erro: 'As medidas não fecham: a diagonal precisa ser menor que a soma dos dois lados de cada triângulo. Confira a diagonal e os lados.' };
-    const cx = (a * a + e * e - b * b) / (2 * a), cy = Math.sqrt(Math.max(0, e * e - cx * cx));
-    const ang = Math.atan2(cy, cx), dx0 = (e * e + d * d - c * c) / (2 * e), dy0 = Math.sqrt(Math.max(0, d * d - dx0 * dx0));
-    const D = [dx0 * Math.cos(ang) - dy0 * Math.sin(ang), dx0 * Math.sin(ang) + dy0 * Math.cos(ang)];
-    return { area: t1 + t2, perim: a + b + c + d, txt: `Frente ${m2(a)} m; lado direito ${m2(b)} m; fundo ${m2(c)} m; lado esquerdo ${m2(d)} m; diagonal (frente esquerda → fundo direito) ${m2(e)} m`, pts: [[0, 0], [a, 0], [cx, cy], D], lab: [`${m2(a)} m`, `${m2(b)} m`, `${m2(c)} m`, `${m2(d)} m`], diag: true };
+  if (st.modo === 'poli') {
+    const n = st.n, s = [...Array(n)].map((_, i) => num(st['s' + i])), d = k => num(st['d' + k]);
+    if (s.some(x => !x)) return null; for (let k = 2; k <= n - 2; k++) if (!d(k)) return null;
+    const ed = k => k === 1 ? s[0] : k === n - 1 ? s[n - 1] : d(k);
+    let area = 0, th = 0; const pts = [[0, 0], [s[0], 0]];
+    for (let k = 1; k <= n - 2; k++) {
+      const a = ed(k), b = s[k], c = ed(k + 1), t = heron(a, b, c);
+      if (isNaN(t)) return { erro: `As medidas não fecham no triângulo dos cantos 1, ${k + 1} e ${k + 2}: cada medida precisa ser menor que a soma das outras duas. Confira ${k + 1 === 2 ? 'o lado 1' : 'a diagonal 1→' + (k + 1)}, o lado ${k + 1} e ${k + 2 === n ? 'o lado ' + n : 'a diagonal 1→' + (k + 2)}.` };
+      area += t; th += Math.acos(Math.max(-1, Math.min(1, (a * a + c * c - b * b) / (2 * a * c)))); pts.push([c * Math.cos(th), c * Math.sin(th)]);
+    }
+    const txt = s.map((v, i) => `lado ${i + 1}${nomeLado(n, i) ? ' (' + nomeLado(n, i) + ')' : ''} ${m2(v)} m`).join('; ') + (n > 3 ? '; diagonais: ' + [...Array(n - 3)].map((_, j) => `1→${j + 3} ${m2(d(j + 2))} m`).join(', ') : '');
+    return { area, perim: s.reduce((a, b) => a + b, 0), txt: 'Terreno de ' + n + ' lados — ' + txt, pts, lab: s.map(v => `${m2(v)} m`), cantos: true, diags: [...Array(n - 3)].map((_, j) => j + 2) };
   }
   if (st.modo === 'com') { const rs = (st.comodos || []).filter(r => num(r.l) && num(r.c)); if (!rs.length) return null; return { area: rs.reduce((s, r) => s + num(r.l) * num(r.c), 0), txt: rs.map(r => `${r.n || 'Cômodo'} ${m2(r.l)} × ${m2(r.c)} m = ${m2(num(r.l) * num(r.c))} m²`).join('; '), rs }; }
   return null;
 }
 function croqui(r) {
   if (!r || !r.pts) return '';
-  const xs = r.pts.map(p => p[0]), ys = r.pts.map(p => p[1]), mnx = Math.min(...xs), mny = Math.min(...ys), w = Math.max(...xs) - mnx || 1, h = Math.max(...ys) - mny || 1;
-  const W = 320, H = 230, k = Math.min((W - 170) / w, (H - 70) / h), ox = (W - w * k) / 2, oy = (H - h * k) / 2;
+  const N = r.pts.length, xs = r.pts.map(p => p[0]), ys = r.pts.map(p => p[1]), mnx = Math.min(...xs), mny = Math.min(...ys), w = Math.max(...xs) - mnx || 1, h = Math.max(...ys) - mny || 1;
+  const W = 320, H = 240, k = Math.min((W - 170) / w, (H - 80) / h), ox = (W - w * k) / 2, oy = (H - h * k) / 2;
   const P = r.pts.map(([x, y]) => [ox + (x - mnx) * k, H - (oy + (y - mny) * k)]);
-  const mid = (i, j) => [(P[i][0] + P[j][0]) / 2, (P[i][1] + P[j][1]) / 2], cx = P.reduce((t, q) => t + q[0], 0) / 4, cy = P.reduce((t, q) => t + q[1], 0) / 4;
-  const nomes = ['Frente', 'Lado dir.', 'Fundo', 'Lado esq.'];
-  return `<svg viewBox="0 0 ${W} ${H}" style="width:100%;max-width:420px;display:block;margin:6px auto" role="img" aria-label="Croqui do terreno">
-    <polygon points="${P.map(p => p.join(',')).join(' ')}" fill="#F3EDE2" stroke="#2F4542" stroke-width="2"/>
-    ${r.diag ? `<line x1="${P[0][0]}" y1="${P[0][1]}" x2="${P[2][0]}" y2="${P[2][1]}" stroke="#C8A06B" stroke-width="1.5" stroke-dasharray="5 4"/>` : ''}
-    ${P.map((p, i) => { const [mx, my] = mid(i, (i + 1) % 4), vx = mx - cx, vy = my - cy, lado = Math.abs(vx) > Math.abs(vy);
-      const x = lado ? mx + Math.sign(vx) * 8 : mx, y = lado ? my : my + (vy > 0 ? 18 : -18), an = lado ? (vx > 0 ? 'start' : 'end') : 'middle';
-      return `<text x="${x}" y="${y}" text-anchor="${an}" font-size="11" fill="#2F4542">${r.lab[i]}</text>${r.diag ? `<text x="${x}" y="${y + 12}" text-anchor="${an}" font-size="9" fill="#66716F">${nomes[i]}</text>` : ''}`; }).join('')}
+  const cx = P.reduce((t, q) => t + q[0], 0) / N, cy = P.reduce((t, q) => t + q[1], 0) / N;
+  return `<svg viewBox="0 0 ${W} ${H}" style="width:100%;max-width:440px;display:block;margin:6px auto" role="img" aria-label="Croqui do terreno">
+    <polygon points="${P.map(p => p.join(',')).join(' ')}" fill="#F3EDE2" stroke="#2F4542" stroke-width="2" stroke-linejoin="round"/>
+    ${(r.diags || []).map(j => `<line x1="${P[0][0]}" y1="${P[0][1]}" x2="${P[j][0]}" y2="${P[j][1]}" stroke="#C8A06B" stroke-width="1.5" stroke-dasharray="5 4"/>`).join('')}
+    ${P.map((p, i) => { const q = P[(i + 1) % N], mx = (p[0] + q[0]) / 2, my = (p[1] + q[1]) / 2, ex = q[0] - p[0], ey = q[1] - p[1], el = Math.hypot(ex, ey) || 1;
+      let nx = -ey / el, ny = ex / el; if (nx * (mx - cx) + ny * (my - cy) < 0) { nx = -nx; ny = -ny; }
+      const x = mx + nx * 10, y = my + ny * 12 + (ny > 0.3 ? 8 : ny < -0.3 ? -2 : 4), an = nx > 0.35 ? 'start' : nx < -0.35 ? 'end' : 'middle';
+      return `<text x="${x}" y="${y}" text-anchor="${an}" font-size="11" fill="#2F4542">${r.lab[i]}</text>`; }).join('')}
+    ${r.cantos ? P.map((p, i) => { const vx = p[0] - cx, vy = p[1] - cy, n = Math.hypot(vx, vy) || 1; return `<circle cx="${p[0]}" cy="${p[1]}" r="4" fill="#2F4542"/><circle cx="${p[0] + vx / n * 13}" cy="${p[1] + vy / n * 13}" r="8" fill="#C8A06B"/><text x="${p[0] + vx / n * 13}" y="${p[1] + vy / n * 13 + 3.5}" text-anchor="middle" font-size="10" font-weight="700" fill="#fff">${i + 1}</text>`; }).join('') : ''}
   </svg>`;
 }
 function medirArea(volta) {
-  const st = { modo: 'ret', comodos: [{ n: 'Sala', l: '', c: '' }, { n: 'Quarto 1', l: '', c: '' }] };
+  const st = { modo: 'ret', n: 4, comodos: [{ n: 'Sala', l: '', c: '' }, { n: 'Quarto 1', l: '', c: '' }] };
   const des = () => {
     const f = (r, n, v) => `<label class="f">${r}<input data-m="${n}" inputmode="decimal" value="${esc(v ?? '')}" placeholder="metros"></label>`;
-    const campos = st.modo === 'ret' ? `<div class="cols">${f('Frente (m)', 'frente', st.frente)}${f('Profundidade (m)', 'prof', st.prof)}</div>`
-      : st.modo === 'quad' ? `<p class="meta" style="margin-top:0">Meça os 4 lados e <b>uma diagonal</b>, da quina da frente esquerda até a quina do fundo direito. Sem a diagonal não dá para calcular a área de um terreno que não é retângulo.</p><div class="cols">${f('Frente (m)', 'frente', st.frente)}${f('Lado direito (m)', 'ldir', st.ldir)}${f('Fundo (m)', 'fundo', st.fundo)}${f('Lado esquerdo (m)', 'lesq', st.lesq)}${f('Diagonal (m)', 'diag', st.diag)}</div>`
-      : `<p class="meta" style="margin-top:0">Some a área de cada cômodo (largura × comprimento) para estimar a área construída ou útil.</p>${st.comodos.map((r, k) => `<div class="cols" style="align-items:end"><label class="f">Cômodo<input data-c="${k}" data-f="n" value="${esc(r.n)}"></label><label class="f">Largura (m)<input data-c="${k}" data-f="l" inputmode="decimal" value="${esc(r.l)}"></label><label class="f">Comprimento (m)<input data-c="${k}" data-f="c" inputmode="decimal" value="${esc(r.c)}"></label></div>`).join('')}<button class="btn sm ghost" id="arAdd" style="margin-bottom:10px">+ Cômodo</button>`;
-    abrir('Medir área', `<div class="filtros" id="arModo">${[['ret', 'Retângulo'], ['quad', '4 lados + diagonal'], ['com', 'Soma de cômodos']].map(([k, t]) => `<button class="${st.modo === k ? 'on' : ''}" data-k="${k}">${t}</button>`).join('')}</div>
+    let campos = '';
+    if (st.modo === 'ret') campos = `<div class="cols">${f('Frente (m)', 'frente', st.frente)}${f('Profundidade (m)', 'prof', st.prof)}</div>`;
+    if (st.modo === 'poli') campos = `<div class="aviso" style="background:var(--soft);border-color:var(--line)"><b>Como medir:</b> numere os cantos em sequência, começando pela <b>frente esquerda (canto 1)</b> e seguindo pela frente. Meça todos os lados${st.n > 3 ? ' e as <b>diagonais do canto 1</b> até cada canto que não é vizinho dele' : ''}. O croqui abaixo mostra a numeração.</div>
+      <div class="step" style="max-width:260px;margin-bottom:10px"><span>Quantos lados tem o terreno?</span><div><button type="button" id="nMenos" aria-label="Menos lados">−</button><input value="${st.n}" readonly aria-label="Número de lados"><button type="button" id="nMais" aria-label="Mais lados">+</button></div></div>
+      <fieldset><legend>Lados</legend><div class="cols">${[...Array(st.n)].map((_, i) => f(`Lado ${i + 1} · canto ${i + 1}→${(i + 1) % st.n + 1}${nomeLado(st.n, i) ? ' (' + nomeLado(st.n, i) + ')' : ''}`, 's' + i, st['s' + i])).join('')}</div></fieldset>
+      ${st.n > 3 ? `<fieldset><legend>Diagonais</legend><div class="cols">${[...Array(st.n - 3)].map((_, j) => f(`Diagonal canto 1 → canto ${j + 3}`, 'd' + (j + 2), st['d' + (j + 2)])).join('')}</div></fieldset>` : ''}`;
+    if (st.modo === 'com') campos = `<p class="meta" style="margin-top:0">Some a área de cada cômodo (largura × comprimento) para estimar a área construída ou útil.</p>${st.comodos.map((r, k) => `<div class="cols" style="align-items:end"><label class="f">Cômodo<input data-c="${k}" data-f="n" value="${esc(r.n)}"></label><label class="f">Largura (m)<input data-c="${k}" data-f="l" inputmode="decimal" value="${esc(r.l)}"></label><label class="f">Comprimento (m)<input data-c="${k}" data-f="c" inputmode="decimal" value="${esc(r.c)}"></label></div>`).join('')}<button class="btn sm ghost" id="arAdd" style="margin-bottom:10px">+ Cômodo</button>`;
+    abrir('Medir área', `<div class="modos" id="arModo">${[['ret', 'Retângulo', 'frente × fundo'], ['poli', 'Terreno irregular', '3 a 10 lados'], ['com', 'Cômodos', 'área construída']].map(([k, t, s]) => `<button class="${st.modo === k ? 'on' : ''}" data-k="${k}"><b>${t}</b><small>${s}</small></button>`).join('')}</div>
       ${campos}<div id="arRes"></div>
       <div class="aviso" style="margin-top:10px">Medição expedita com trena, para conferência. Para matrícula, retificação de área, desmembramento ou georreferenciamento é preciso levantamento topográfico. <a href="${zap(ZAP_MONOLITOS, `Olá! Sou o corretor ${D.cfg.nome} e preciso de um levantamento topográfico de um imóvel.`)}" target="_blank" rel="noopener">Falar com a Monólitos Topografia</a></div>`,
       [{ t: 'Copiar medidas', cls: 'ghost', fn: async () => { const r = calcArea(st); if (!r || r.erro) return toast('Preencha as medidas.'); try { await navigator.clipboard.writeText(`${r.txt}. Área: ${m2(r.area)} m²${r.perim ? `; perímetro: ${m2(r.perim)} m` : ''} (medição expedita com trena).`); toast('Medidas copiadas.'); } catch (e) { toast('Não deu para copiar.'); } } },
        ...(volta ? [{ t: 'Usar no imóvel', fn: () => { const r = calcArea(st); if (!r || r.erro) return toast('Preencha as medidas.'); volta(r, st.modo); } }] : [])]);
     const c = $('#fCorpo');
-    const res = () => { const r = calcArea(st); $('#arRes').innerHTML = !r ? '<div class="vazio" style="padding:14px">Digite as medidas para ver a área.</div>' : r.erro ? `<div class="aviso bad">${r.erro}</div>` : `${croqui(r)}<div class="kpis" style="margin-top:8px"><div class="kpi"><span>Área</span><b>${m2(r.area)} m²</b></div>${r.perim ? `<div class="kpi claro"><span>Perímetro</span><b>${m2(r.perim)} m</b></div>` : ''}</div>`; };
+    const res = () => { const r = calcArea(st); $('#arRes').innerHTML = !r ? (st.modo === 'poli' ? croqui(guia(st.n)) + '<p class="meta" style="text-align:center;margin:0">Exemplo da numeração dos cantos. Digite as medidas para ver o seu terreno.</p>' : '<div class="vazio" style="padding:14px">Digite as medidas para ver a área.</div>') : r.erro ? `<div class="aviso bad">${r.erro}</div>` : `${croqui(r)}<div class="kpis" style="margin-top:8px"><div class="kpi"><span>Área</span><b>${m2(r.area)} m²</b></div>${r.perim ? `<div class="kpi claro"><span>Perímetro</span><b>${m2(r.perim)} m</b></div>` : ''}</div>`; };
     c.oninput = e => { const t = e.target; if (t.dataset.m) st[t.dataset.m] = t.value; if (t.dataset.c !== undefined) st.comodos[+t.dataset.c][t.dataset.f] = t.value; res(); };
     $('#arModo').onclick = e => { const b = e.target.closest('button'); if (!b) return; st.modo = b.dataset.k; des(); };
     const add = $('#arAdd'); if (add) add.onclick = () => { st.comodos.push({ n: 'Cômodo ' + (st.comodos.length + 1), l: '', c: '' }); des(); };
+    const nm = $('#nMenos'), np = $('#nMais'); if (nm) { nm.onclick = () => { if (st.n > 3) { st.n--; des(); } }; np.onclick = () => { if (st.n < 10) { st.n++; des(); } }; }
     res();
   };
   des();
 }
+function guia(n) { const P = [...Array(n)].map((_, i) => { const a = -Math.PI / 2 - Math.PI / n + i * 2 * Math.PI / n; return [10 * Math.cos(a), 10 * Math.sin(a)]; }); return { pts: P, lab: P.map((_, i) => 'lado ' + (i + 1)), cantos: true, diags: [...Array(Math.max(0, n - 3))].map((_, j) => j + 2) }; }
 
 const ACOES = {
   filtro: f => { filtro = f; render(); },

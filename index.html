@@ -128,6 +128,9 @@ legend{font-family:Marcellus,serif;color:var(--gold2);padding:0 6px}
 .doc .pt-capa-tab th{width:34%}
 .doc .pt-sec{font-family:Marcellus,serif;color:#2F4542;font-size:16px;line-height:1.3;margin:20px 0 8px;padding-bottom:4px;border-bottom:1px solid #e4dccb;break-after:avoid;page-break-after:avoid}
 .doc .pt-sec span{color:#C8A06B;font-size:16px}
+.doc .pt-anexo{break-before:page;page-break-before:always;margin-top:24px}
+.doc .pt-anexo img{width:100%;max-height:250mm;object-fit:contain;display:block;margin:0 auto 8px;break-inside:avoid}
+.pt-h{font-family:Marcellus,serif;color:var(--pet);margin:14px 0 4px;font-size:16px}
 .doc .pt-bloco{break-inside:avoid;page-break-inside:avoid}
 .doc .pt-fotos{display:grid;gap:6px;margin:6px 0}
 .doc .pt-fotos img{width:100%;object-fit:cover;border-radius:4px;break-inside:avoid}
@@ -461,15 +464,15 @@ function formImovel(i = {}, depois) {
     medirArea((r, modo) => { const alvo = Object.assign(i.id ? i : {}, st); if (modo === 'com') alvo.construida = Math.round(r.area * 100) / 100; else { alvo.area = Math.round(r.area * 100) / 100; alvo.medidas = r.txt; } formImovel(alvo, depois); toast(modo === 'com' ? 'Área construída preenchida.' : 'Área do terreno preenchida.'); }); };
 }
 const MAX_FOTOS = 8;
-const camposFoto = (id, txt) => `<fieldset><legend>${txt} (até ${MAX_FOTOS})</legend><div class="fotos mini" id="${id}Ed"></div>
+const camposFoto = (id, txt, lim = MAX_FOTOS) => `<fieldset><legend>${txt} (até ${lim})</legend><div class="fotos mini" id="${id}Ed"></div>
   <div class="row" style="margin:8px 0"><label class="btn sm"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg>Tirar foto<input type="file" accept="image/*" capture="environment" hidden id="${id}Cam"></label>
   <label class="btn sm ghost">Galeria<input type="file" accept="image/*" multiple hidden id="${id}Gal"></label></div>
   <p class="meta" style="margin:0 0 8px">As fotos são reduzidas automaticamente para caber no app. Toque numa foto para removê-la.</p></fieldset>`;
-function ligarFotos(id, lista) {
+function ligarFotos(id, lista, lim = MAX_FOTOS, res = 1100, qual = .68) {
   const ed = $('#' + id + 'Ed');
   const pinta = () => { ed.innerHTML = lista.length ? lista.map((f, k) => `<img src="${f}" alt="Foto ${k + 1}" data-k="${k}">`).join('') : '<span class="meta">Nenhuma foto ainda.</span>'; };
   ed.onclick = e => { const k = e.target.dataset.k; if (k === undefined) return; lista.splice(+k, 1); pinta(); };
-  const add = async e => { const arqs = [...e.target.files]; if (lista.length + arqs.length > MAX_FOTOS) toast(`Limite de ${MAX_FOTOS} fotos.`); for (const f of arqs.slice(0, MAX_FOTOS - lista.length)) lista.push(await reduzir(f)); e.target.value = ''; pinta(); };
+  const add = async e => { const arqs = [...e.target.files]; if (lista.length + arqs.length > lim) toast(`Limite de ${lim} foto${lim > 1 ? 's' : ''}.`); for (const f of arqs.slice(0, lim - lista.length)) lista.push(await reduzir(f, res, qual)); e.target.value = ''; pinta(); };
   $('#' + id + 'Cam').onchange = add; $('#' + id + 'Gal').onchange = add; pinta();
 }
 function reduzir(arq, max = 1100, q = .68) {
@@ -557,7 +560,8 @@ function textoDoc(d) {
   const t = TIPOS[d.tipo];
   return `<div class="doc">${cabecalho()}${h}<p style="margin-top:16px">${esc(cfg.cidade)}, ${dataExtenso(d.data)}.</p>
     <div class="ass">${partesDe(d).map(([k, r]) => `<div>${d.ass && d.ass[k] ? `<img src="${d.ass[k]}" alt="">` : '<div style="height:64px"></div>'}<div class="ln">${esc(nomes[k] || r)}<br>${r}</div></div>`).join('')}</div>
-    <p class="rp">Emitido por ${esc(LICENCA.nome)} · CRECI ${esc(LICENCA.creci)} · Nº de controle ${controle(d)}<br>ImóvelCase · desenvolvido por Monólitos Digital</p></div>`;
+    <p class="rp">Emitido por ${esc(LICENCA.nome)} · CRECI ${esc(LICENCA.creci)} · Nº de controle ${controle(d)}<br>ImóvelCase · desenvolvido por Monólitos Digital</p>
+    ${d.tipo === 'ptam' && d.selo && d.selo.length ? `<div class="pt-anexo"><h3 class="pt-sec">Anexo — Declaração de Avaliação Mercadológica (CRECI-CE)${d.seloNum ? ' · Selo nº ' + esc(d.seloNum) : ''}</h3>${d.selo.map(f => `<img src="${f}" alt="Declaração do CRECI">`).join('')}</div>` : ''}</div>`;
 }
 function verDoc(id) {
   const d = D.docs.find(x => x.id === id); if (!d) return; const t = TIPOS[d.tipo], c = cli(d.cliente);
@@ -709,7 +713,7 @@ function ptamCorpo(d) {
   const fx = c ? faixaPT(d, c) : null;
   const capa = `<div class="pt-capa"><h2>PARECER TÉCNICO DE AVALIAÇÃO MERCADOLÓGICA</h2><p class="pt-sub">PTAM — Lei nº 6.530/1978 · Resolução COFECI nº 1.066/2007</p>
     ${fotos[0] ? `<img class="pt-capa-foto" src="${fotos[0]}" alt="">` : ''}
-    <table class="pt-capa-tab"><tr><th>Imóvel</th><td>${esc(d.end || '—')}</td></tr><tr><th>Proprietário(a)</th><td>${esc(d.prop || '—')}</td></tr><tr><th>Solicitante</th><td>${esc(solic)}</td></tr><tr><th>Avaliador</th><td>${esc(cfg.nome)} · Corretor e Avaliador Imobiliário · CRECI ${esc(cfg.creci)}${cfg.cnai ? ` · CNAI ${esc(cfg.cnai)}` : ''}</td></tr><tr><th>Data de referência</th><td>${mesAno(d.data) || '—'}</td></tr></table></div>`;
+    <table class="pt-capa-tab"><tr><th>Imóvel</th><td>${esc(d.end || '—')}</td></tr><tr><th>Proprietário(a)</th><td>${esc(d.prop || '—')}</td></tr><tr><th>Solicitante</th><td>${esc(solic)}</td></tr><tr><th>Avaliador</th><td>${esc(cfg.nome)} · Corretor e Avaliador Imobiliário · CRECI ${esc(cfg.creci)}${cfg.cnai ? ` · CNAI ${esc(cfg.cnai)}` : ''}</td></tr><tr><th>Data de referência</th><td>${mesAno(d.data) || '—'}</td></tr>${d.seloNum ? `<tr><th>Selo Certificador Digital</th><td>CRECI-CE nº ${esc(d.seloNum)}</td></tr>` : ''}</table></div>`;
   return `${capa}
   ${sec('Competência técnica e fundamentação legal', `<p>Este parecer é elaborado com base no art. 3º da Lei nº 6.530, de 12 de maio de 1978, que regulamenta a profissão de Corretor de Imóveis e lhe atribui a opinião quanto à comercialização imobiliária, e nas Resoluções do Conselho Federal de Corretores de Imóveis (COFECI) nº 957/2006 e nº 1.066/2007, que reconhecem a competência do Corretor de Imóveis para elaborar o Parecer Técnico de Avaliação Mercadológica e estabelecem a sua forma e o seu conteúdo mínimo.</p><p>Os procedimentos adotados seguem, no que couber, os critérios da norma ABNT NBR 14653-2 (Avaliação de bens — Imóveis urbanos), com o Método Comparativo Direto de Dados de Mercado.</p>`)}
   ${sec('Solicitante e finalidade', `<p><b>Solicitante:</b> ${esc(solic)}.</p><p><b>Finalidade:</b> ${esc(obj || '—')}.</p>`)}
@@ -723,7 +727,7 @@ function ptamCorpo(d) {
   ${sec('Ressalvas', `<p>Parecer elaborado com base nas informações e documentos fornecidos pelo solicitante e na vistoria realizada. Não foram investigados títulos, ônus ou débitos além dos documentos apresentados. O valor reflete as condições de mercado na data de referência e está sujeito às variações da conjuntura econômica.${d.obs ? ' ' + esc(d.obs) : ''}</p>`)}
   ${fotos.length ? sec('Relatório fotográfico', grade(fotos, 150)) : ''}
   ${sec('Considerações finais', `<p>${d.consideracoes ? esc(d.consideracoes) : 'Considerando a pesquisa de mercado, o tratamento técnico dos dados e as características do imóvel verificadas na vistoria, entendo que o valor indicado neste parecer representa, com grau de precisão satisfatório, o valor de mercado do imóvel na data de referência.'}</p>`)}
-  ${sec('Avaliador', `<p><b>${esc(cfg.nome)}</b>, Corretor e Avaliador Imobiliário, CRECI ${esc(cfg.creci)}${cfg.cnai ? `, CNAI nº ${esc(cfg.cnai)}` : ''}.${cfg.curriculo ? ' ' + esc(cfg.curriculo) : ''}</p>`)}`;
+  ${sec('Avaliador', `<p><b>${esc(cfg.nome)}</b>, Corretor e Avaliador Imobiliário, CRECI ${esc(cfg.creci)}${cfg.cnai ? `, CNAI nº ${esc(cfg.cnai)}` : ''}.${cfg.curriculo ? ' ' + esc(cfg.curriculo) : ''}${d.seloNum ? ` Parecer registrado no CRECI-CE com o Selo Certificador Digital nº ${esc(d.seloNum)}${d.selo && d.selo.length ? ' (declaração em anexo)' : ''}.` : ''}</p>`)}`;
 }
 function telaPTAM() {
   const lista = D.docs.filter(d => d.tipo === 'ptam').sort((a, b) => b.data.localeCompare(a.data));
@@ -754,6 +758,9 @@ function formPTAM(d = {}) {
       <div id="ptAm">${(p.amostras || []).map(am).join('')}</div><button class="btn ghost sm" id="ptAdd" style="margin-bottom:10px">+ Adicionar amostra</button></fieldset>
     ${camposFoto('ptF', 'Fotos da vistoria')}<p class="meta" style="margin:-6px 0 12px">A primeira foto vai na capa (de preferência a fachada). Sem fotos aqui, o parecer usa as fotos do imóvel cadastrado.</p>
     ${camposFoto('ptL', 'Imagens de localização (satélite / mapa)')}<p class="meta" style="margin:-6px 0 12px">Dica: tire um print do Google Maps ou Google Earth com o imóvel marcado.</p>
+    <h4 class="pt-h">Selo do CRECI</h4><p class="meta" style="margin:0 0 8px">Emita a Declaração de Avaliação Mercadológica com o Selo Certificador Digital no sistema do CRECI e anexe aqui. Ela entra como anexo na última página do parecer, e o nº do selo aparece na capa.</p>
+    ${campo('Nº do Selo Certificador Digital', 'seloNum', p.seloNum, 'text')}
+    ${camposFoto('ptS', 'Declaração do CRECI (foto ou print)', 2)}<p class="meta" style="margin:-6px 0 12px">Se o CRECI mandar em PDF, tire um print da página e anexe. A imagem é guardada em alta resolução para o QR code continuar legível.</p>
     <fieldset><legend>5. Resultado</legend><div id="ptRes"></div>${sel('Valor mínimo e máximo', 'faixa', p.faixa ?? '10', [['', 'Pela faixa das amostras'], ['5', '5% para mais e para menos'], ['10', '10% para mais e para menos'], ['15', '15% para mais e para menos']])}${campo('Data de referência do valor', 'data', p.data, 'date')}${area('Ressalvas adicionais (opcional)', 'obs', p.obs)}${area('Considerações finais (opcional, substitui o texto padrão)', 'consideracoes', p.consideracoes)}</fieldset>`,
     [{ t: 'Gerar parecer', fn: () => { sync(); if (!calcPT(p)) return toast('Informe a área e ao menos uma amostra.'); if (!p.cliente && !p.solicitanteNome) return toast('Informe o solicitante.'); if (d.id) Object.assign(d, p); else { d = { ...p, id: uid(), tipo: 'ptam', ass: {} }; D.docs.push(d); } salvar(); render(); verDoc(d.id); } }]);
     const corpo = $('#fCorpo');
@@ -762,7 +769,7 @@ function formPTAM(d = {}) {
     corpo.querySelectorAll('[data-rm]').forEach(b => b.onclick = () => { sync(); p.amostras.splice(+b.dataset.rm, 1); const y = corpo.scrollTop; desenhar(); $('#fCorpo').scrollTop = y; });
     $('#ptPuxar').onclick = () => { sync(); const i = imv(p.imovel); if (!i) return toast('Escolha um imóvel cadastrado.'); const o = cli(i.prop); Object.assign(p, { prop: o ? o.nome : p.prop, matricula: i.matricula, cartorio: i.cartorio, end: [i.end, i.bairro, i.cidade].filter(Boolean).join(', '), areaTerreno: i.area || '', areaConst: i.construida || '', areaRef: num(i.construida) ? 'construida' : 'terreno', benfeitorias: p.benfeitorias || [composicao(i), i.desc].filter(Boolean).join('. '), medidas: p.medidas || (i.medidas ? i.medidas + ' (medição expedita com trena)' : '') }); const y = corpo.scrollTop; desenhar(); $('#fCorpo').scrollTop = y; toast('Dados do imóvel preenchidos.'); };
     $('#ptMedir').onclick = () => { sync(); medirArea((r, modo) => { const v = Math.round(r.area * 100) / 100; if (modo === 'com') { p.areaConst = v; p.areaRef = 'construida'; } else { p.areaTerreno = v; if (!p.areaConst) p.areaRef = 'terreno'; if (r.txt && !p.medidas) p.medidas = r.txt + ' (medição expedita com trena)'; } const real = d.id ? D.docs.find(x => x.id === d.id) : null; if (real) { Object.assign(real, p); formPTAM(real); } else formPTAM(p); toast(modo === 'com' ? 'Área construída preenchida.' : 'Área do terreno preenchida.'); }, 'Usar no parecer'); };
-    p.fotos = p.fotos || []; ligarFotos('ptF', p.fotos); p.fotosLoc = p.fotosLoc || []; ligarFotos('ptL', p.fotosLoc);
+    p.fotos = p.fotos || []; ligarFotos('ptF', p.fotos); p.fotosLoc = p.fotosLoc || []; ligarFotos('ptL', p.fotosLoc); p.selo = p.selo || []; ligarFotos('ptS', p.selo, 2, 1800, .9);
     ligarNovo({ salvarEstado: () => { sync(); return p; }, abrir: (st, c, id) => { st[c] = id; const real = d.id ? D.docs.find(x => x.id === d.id) : null; if (real) { Object.assign(real, st); formPTAM(real); } else formPTAM(st); } });
     $('#ptRes').innerHTML = resumoPT(calcPT(p), p);
   };

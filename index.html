@@ -121,6 +121,19 @@ legend{font-family:Marcellus,serif;color:var(--gold2);padding:0 6px}
 @media(max-width:600px){.doc{padding:18px 14px}.doc .cab img{height:34px}}
 .doc table{width:100%;border-collapse:collapse;margin:8px 0 14px;font-size:13px}
 .doc td,.doc th{border:1px solid #ddd;padding:6px 8px;text-align:left}
+.doc .pt-capa{text-align:center;page-break-after:always;break-after:page;padding-top:10px}
+.doc .pt-capa h2{font-size:22px;margin:18px 0 4px}
+.doc .pt-sub{text-align:center!important;font-size:12px;color:#666;margin-bottom:18px}
+.doc .pt-capa-foto{width:100%;max-height:330px;object-fit:cover;border-radius:6px;margin:6px 0 18px}
+.doc .pt-capa-tab th{width:34%}
+.doc .pt-sec{font-family:Marcellus,serif;color:#2F4542;font-size:16px;line-height:1.3;margin:20px 0 8px;padding-bottom:4px;border-bottom:1px solid #e4dccb;break-after:avoid;page-break-after:avoid}
+.doc .pt-sec span{color:#C8A06B;font-size:16px}
+.doc .pt-bloco{break-inside:avoid;page-break-inside:avoid}
+.doc .pt-fotos{display:grid;gap:6px;margin:6px 0}
+.doc .pt-fotos img{width:100%;object-fit:cover;border-radius:4px;break-inside:avoid}
+.doc .pt-leg{font-size:12px;color:#666}
+.doc .pt-res th{width:34%}
+.doc table{break-inside:auto}.doc tr{break-inside:avoid}
 .doc .ass{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:24px;margin-top:34px}
 .doc .ass div{text-align:center;font-size:12px}
 .doc .ass img{height:70px;display:block;margin:0 auto -6px;max-width:100%}
@@ -244,7 +257,7 @@ function exemplo() {
 }
 let D;
 try { D = JSON.parse(localStorage.getItem(CHAVE)) || exemplo(); } catch (e) { D = exemplo(); }
-D.docs = D.docs || []; Object.assign(D.cfg, { nome: 'Fabio de Oliveira', creci: '8984', plano: 'pro', logo: '' });
+D.docs = D.docs || []; Object.assign(D.cfg, { nome: 'Fabio de Oliveira', creci: '8984', plano: 'pro', logo: '' }); if (!D.cfg.cnai) D.cfg.cnai = '24049';
 if (!D.docs.some(x => x.tipo === 'ptam') && !D._ptamEx) { const c = D.imoveis.find(x => x.cod === 'FO-001'); D.docs.push(ptamExemplo(c ? c.id : '', 'João Lima (exemplo)')); D._ptamEx = 1; }
 function salvar() { try { localStorage.setItem(CHAVE, JSON.stringify(D)); } catch (e) { toast('Memória cheia: apague fotos antigas ou faça uma cópia de segurança.'); } }
 const cli = id => D.clientes.find(x => x.id === id);
@@ -653,7 +666,7 @@ function calcPT(p) {
   const rows = (p.amostras || []).filter(a => num(a.valor) > 0 && num(a.area) > 0).map((a, k) => {
     const unit = num(a.valor) / num(a.area), r = num(a.area) / Ai;
     const fa = Math.pow(r, Math.abs(r - 1) <= 0.3 ? 0.25 : 0.125);
-    const fof = a.tipo === 'Transação' ? 1 : fo, fl = num(a.fLoc) || 1, fp = num(a.fPad) || 1;
+    const fof = (a.tipo === 'Transação' || a.tipo === 'Vendida') ? 1 : fo, fl = num(a.fLoc) || 1, fp = num(a.fPad) || 1;
     return { ...a, n: k + 1, unit, fof, fa, fl, fp, hom: unit * fof * fa * fl * fp };
   });
   if (!rows.length) return null;
@@ -664,36 +677,52 @@ function calcPT(p) {
   const arr = v => { const passo = v >= 100000 ? 1000 : 100; return Math.round(v / passo) * passo; };
   return { Ai, rows, m0, lo, hi, ms, dp, cv: ms ? dp / ms * 100 : 0, n: ok.length, valor: arr(ms * Ai), min: arr(Math.min(...hs) * Ai), max: arr(Math.max(...hs) * Ai) };
 }
-function resumoPT(c) {
+function resumoPT(c, d = {}) {
   if (!c) return `<div class="vazio">Informe a área do imóvel e pelo menos uma amostra com valor e área.</div>`;
-  return `<div class="kpis"><div class="kpi"><span>Valor de mercado</span><b>${brl(c.valor)}</b><span>${brl(c.ms)}/m² × ${f2(c.Ai)} m²</span></div><div class="kpi claro"><span>Faixa das amostras</span><b style="font-size:20px">${brl(c.min)} a ${brl(c.max)}</b><span>${c.n} de ${c.rows.length} amostras usadas · variação ${f2(c.cv)}%</span></div></div>
+  return `<div class="kpis"><div class="kpi"><span>Valor de mercado</span><b>${brl(c.valor)}</b><span>${brl(c.ms)}/m² × ${f2(c.Ai)} m²</span></div><div class="kpi claro"><span>Mínimo e máximo</span><b style="font-size:20px">${brl(faixaPT(d, c).min)} a ${brl(faixaPT(d, c).max)}</b><span>${c.n} de ${c.rows.length} amostras usadas · variação ${f2(c.cv)}%</span></div></div>
   ${c.rows.length < 3 ? '<div class="aviso bad">Use pelo menos 3 amostras (o ideal são 5 ou mais).</div>' : c.rows.length < 5 ? '<div class="aviso">Com 5 amostras ou mais o parecer fica mais sólido.</div>' : ''}
   ${c.rows.some(r => !r.ok) ? `<div class="aviso">Amostra${c.rows.filter(r => !r.ok).length > 1 ? 's' : ''} ${c.rows.filter(r => !r.ok).map(r => r.n).join(', ')} fora do intervalo de ±30% da média: descartada${c.rows.filter(r => !r.ok).length > 1 ? 's' : ''} no saneamento.</div>` : ''}`;
 }
+const vendida = a => a.tipo === 'Vendida' || a.tipo === 'Transação';
 function tabelaAmostras(c) {
-  return `<table><tr><th>Nº</th><th>Localização / fonte</th><th>Tipo</th><th>Valor</th><th>Área (m²)</th><th>R$/m²</th></tr>${c.rows.map(r => `<tr><td>${r.n}</td><td>${esc(r.end)}${r.fonte ? `<br><small>${esc(r.fonte)}</small>` : ''}</td><td>${esc(r.tipo || 'Oferta')}</td><td>${brl(r.valor)}</td><td>${f2(r.area)}</td><td>${brl(r.unit)}</td></tr>`).join('')}</table>`;
+  return `<table><tr><th>Nº</th><th>Imóvel e localização</th><th>Situação</th><th>Valor</th><th>Área (m²)</th><th>R$/m²</th></tr>${c.rows.map(r => `<tr><td>${r.n}</td><td>${r.desc ? `<b>${esc(r.desc)}</b><br>` : ''}${esc(r.end)}${r.fonte ? `<br><small>Fonte: ${esc(r.fonte)}</small>` : ''}</td><td>${vendida(r) ? 'Vendida' : 'Oferta'}</td><td>${brl(r.valor)}</td><td>${f2(r.area)}</td><td>${brl(r.unit)}</td></tr>`).join('')}</table>`;
 }
 function tabelaHomog(c) {
   return `<table><tr><th>Nº</th><th>R$/m²</th><th>F. oferta</th><th>F. área</th><th>F. local.</th><th>F. padrão</th><th>R$/m² homog.</th><th>Situação</th></tr>${c.rows.map(r => `<tr><td>${r.n}</td><td>${f2(r.unit)}</td><td>${f2(r.fof)}</td><td>${r.fa.toFixed(3).replace('.', ',')}</td><td>${f2(r.fl)}</td><td>${f2(r.fp)}</td><td><b>${f2(r.hom)}</b></td><td>${r.ok ? 'usada' : 'descartada'}</td></tr>`).join('')}</table>`;
+}
+const mesAno = s => { if (!s) return ''; const [a, m] = s.split('-'); return `${MESES[+m - 1]} de ${a}`; };
+function faixaPT(d, c) {
+  const pct = num(d.faixa);
+  if (!pct) return { min: c.min, max: c.max, txt: 'Faixa indicada pelas amostras de mercado após o tratamento dos dados.' };
+  const arr = v => { const passo = v >= 100000 ? 1000 : 100; return Math.round(v / passo) * passo; };
+  return { min: arr(c.valor * (1 - pct / 100)), max: arr(c.valor * (1 + pct / 100)), txt: `Faixa de ${pct}% para mais ou para menos sobre o valor de mercado, para negociação.` };
 }
 function ptamCorpo(d) {
   const cfg = D.cfg, c = calcPT(d), s = cli(d.cliente), i = imv(d.imovel);
   const solic = s ? `${s.nome}${s.cpf ? ', CPF ' + s.cpf : ''}` : (d.solicitanteNome || '—');
   const obj = d.objetivo === 'Outro' ? d.objetivoTxt : d.objetivo;
   const fotos = d.fotos && d.fotos.length ? d.fotos : (i && i.fotos ? i.fotos : []);
-  const sec = (n, t, html) => `<h3 style="font-family:Marcellus,serif;color:#2F4542;font-size:16px;margin:18px 0 6px">${n}. ${t}</h3>${html}`;
-  return `<h2 style="margin-bottom:4px">PARECER TÉCNICO DE AVALIAÇÃO MERCADOLÓGICA</h2><p style="text-align:center;font-size:12px;color:#666;margin-bottom:14px">PTAM — Resolução COFECI nº 1.066/2007</p>
-  ${sec(1, 'Solicitante', `<p>${esc(solic)}</p>`)}
-  ${sec(2, 'Objetivo', `<p>${esc(obj || '—')}.</p>`)}
-  ${sec(3, 'Identificação do imóvel', `<table><tr><th>Proprietário(a)</th><td>${esc(d.prop || '—')}</td></tr><tr><th>Matrícula</th><td>${esc(d.matricula || '—')}${d.cartorio ? ' — ' + esc(d.cartorio) : ''}</td></tr><tr><th>Endereço</th><td>${esc(d.end || '—')}</td></tr></table>`)}
-  ${sec(4, 'Caracterização do imóvel', `<table><tr><th>Área do terreno</th><td>${d.areaTerreno ? f2(d.areaTerreno) + ' m²' : '—'}</td><th>Área construída</th><td>${d.areaConst ? f2(d.areaConst) + ' m²' : '—'}</td></tr><tr><th>Padrão</th><td>${esc(d.padrao)}</td><th>Conservação</th><td>${esc(d.conservacao)}</td></tr><tr><th>Data da vistoria</th><td colspan="3">${dataBR(d.vistoria) || '—'}</td></tr></table>
-    <p><b>Medidas, localização e confrontações:</b> ${esc(d.medidas || '—')}</p><p><b>Acessórios e benfeitorias:</b> ${esc(d.benfeitorias || '—')}</p><p><b>Vizinhança e infraestrutura:</b> ${esc(d.vizinhanca || '—')}</p><p><b>Aproveitamento econômico:</b> ${esc(d.aproveitamento || '—')}</p>`)}
-  ${sec(5, 'Metodologia', `<p>Foi utilizado o Método Comparativo Direto de Dados de Mercado, que identifica o valor do imóvel por meio do tratamento técnico de dados de imóveis semelhantes ofertados ou negociados na mesma região. Os valores unitários (R$/m²) das amostras foram homogeneizados pelos fatores de oferta (margem de negociação${num(d.fOferta) ? ', ' + f2(d.fOferta) : ''}), área, localização e padrão/conservação. Em seguida, foram descartadas as amostras fora do intervalo de ±30% em torno da média (saneamento), e o valor unitário adotado é a média das amostras restantes, aplicado à área de ${d.areaRef === 'terreno' ? 'terreno' : 'construção'} do imóvel avaliado.</p>`)}
-  ${c ? sec(6, 'Pesquisa de mercado', tabelaAmostras(c)) + sec(7, 'Tratamento dos dados', tabelaHomog(c) + `<p>Média inicial: ${brl(c.m0)}/m² · intervalo de saneamento: ${brl(c.lo)} a ${brl(c.hi)}/m² · média saneada: <b>${brl(c.ms)}/m²</b> (${c.n} amostras; coeficiente de variação ${f2(c.cv)}%).</p>`) : ''}
-  ${c ? sec(8, 'Conclusão', `<p>Considerando a pesquisa de mercado e o tratamento dos dados, atribuo ao imóvel o <b>valor de mercado de ${brl(c.valor)}</b> (${extenso(c.valor)}), com data de referência em ${dataExtenso(d.data)}.</p><p>Faixa indicada pelas amostras: de ${brl(c.min)} a ${brl(c.max)}.</p>`) : ''}
-  ${sec(9, 'Ressalvas', `<p>Parecer elaborado com base nas informações e documentos fornecidos pelo solicitante e na vistoria realizada. Não foram investigados títulos, ônus ou débitos além dos documentos apresentados. O valor reflete as condições de mercado na data de referência.${d.obs ? ' ' + esc(d.obs) : ''}</p>`)}
-  ${fotos.length ? sec(10, 'Relatório fotográfico', `<div style="display:grid;grid-template-columns:repeat(${Math.min(3, fotos.length)},1fr);gap:6px">${fotos.map(f => `<img src="${f}" style="width:100%;height:140px;object-fit:cover;border-radius:4px">`).join('')}</div>`) : ''}
-  ${sec(fotos.length ? 11 : 10, 'Avaliador', `<p><b>${esc(cfg.nome)}</b>, Corretor de Imóveis, CRECI ${esc(cfg.creci)}${cfg.cnai ? `, CNAI nº ${esc(cfg.cnai)}` : ''}.${cfg.curriculo ? ' ' + esc(cfg.curriculo) : ''}</p>`)}`;
+  const loc = d.fotosLoc || [];
+  const grade = (lst, h) => `<div class="pt-fotos" style="grid-template-columns:repeat(${Math.min(lst.length === 4 ? 2 : 3, lst.length)},1fr)">${lst.map(f => `<img src="${f}" alt="" style="height:${h}px">`).join('')}</div>`;
+  let n = 0; const sec = (t, html) => `<h3 class="pt-sec"><span>${++n}.</span> ${t}</h3>${html}`;
+  const fx = c ? faixaPT(d, c) : null;
+  const capa = `<div class="pt-capa"><h2>PARECER TÉCNICO DE AVALIAÇÃO MERCADOLÓGICA</h2><p class="pt-sub">PTAM — Lei nº 6.530/1978 · Resolução COFECI nº 1.066/2007</p>
+    ${fotos[0] ? `<img class="pt-capa-foto" src="${fotos[0]}" alt="">` : ''}
+    <table class="pt-capa-tab"><tr><th>Imóvel</th><td>${esc(d.end || '—')}</td></tr><tr><th>Proprietário(a)</th><td>${esc(d.prop || '—')}</td></tr><tr><th>Solicitante</th><td>${esc(solic)}</td></tr><tr><th>Avaliador</th><td>${esc(cfg.nome)} · Corretor e Avaliador Imobiliário · CRECI ${esc(cfg.creci)}${cfg.cnai ? ` · CNAI ${esc(cfg.cnai)}` : ''}</td></tr><tr><th>Data de referência</th><td>${mesAno(d.data) || '—'}</td></tr></table></div>`;
+  return `${capa}
+  ${sec('Competência técnica e fundamentação legal', `<p>Este parecer é elaborado com base no art. 3º da Lei nº 6.530, de 12 de maio de 1978, que regulamenta a profissão de Corretor de Imóveis e lhe atribui a opinião quanto à comercialização imobiliária, e nas Resoluções do Conselho Federal de Corretores de Imóveis (COFECI) nº 957/2006 e nº 1.066/2007, que reconhecem a competência do Corretor de Imóveis para elaborar o Parecer Técnico de Avaliação Mercadológica e estabelecem a sua forma e o seu conteúdo mínimo.</p><p>Os procedimentos adotados seguem, no que couber, os critérios da norma ABNT NBR 14653-2 (Avaliação de bens — Imóveis urbanos), com o Método Comparativo Direto de Dados de Mercado.</p>`)}
+  ${sec('Solicitante e finalidade', `<p><b>Solicitante:</b> ${esc(solic)}.</p><p><b>Finalidade:</b> ${esc(obj || '—')}.</p>`)}
+  ${sec('Identificação do imóvel', `<table><tr><th>Proprietário(a)</th><td>${esc(d.prop || '—')}</td></tr><tr><th>Matrícula</th><td>${esc(d.matricula || '—')}${d.cartorio ? ' — ' + esc(d.cartorio) : ''}</td></tr><tr><th>Endereço</th><td>${esc(d.end || '—')}</td></tr></table>`)}
+  ${sec('Localização, vizinhança e infraestrutura', `<p>${esc(d.vizinhanca || '—')}</p>${loc.length ? grade(loc, 190) + '<p class="pt-leg">Imagens de localização</p>' : ''}`)}
+  ${sec('Caracterização do imóvel', `<table><tr><th>Área do terreno</th><td>${d.areaTerreno ? f2(d.areaTerreno) + ' m²' : '—'}</td><th>Área construída</th><td>${d.areaConst ? f2(d.areaConst) + ' m²' : '—'}</td></tr><tr><th>Padrão</th><td>${esc(d.padrao)}</td><th>Conservação</th><td>${esc(d.conservacao)}</td></tr><tr><th>Data da vistoria</th><td colspan="3">${dataBR(d.vistoria) || '—'}</td></tr></table>
+    <p><b>Medidas e confrontações:</b> ${esc(d.medidas || '—')}</p><p><b>Benfeitorias e acabamentos:</b> ${esc(d.benfeitorias || '—')}</p><p><b>Aproveitamento econômico:</b> ${esc(d.aproveitamento || '—')}</p>`)}
+  ${sec('Metodologia e pressupostos', `<p>Foi utilizado o Método Comparativo Direto de Dados de Mercado, que identifica o valor do imóvel pelo tratamento técnico de dados de imóveis semelhantes, ofertados ou vendidos na mesma região, observando a equivalência de situação (mesma região e padrão de vizinhança), de tempo (dados contemporâneos à avaliação) e de características (tipo, área, padrão e estado de conservação).</p><p>Os valores unitários (R$/m²) das amostras foram homogeneizados pelos fatores de oferta (margem de negociação${num(d.fOferta) ? ', ' + f2(d.fOferta) : ''}, aplicada apenas às ofertas), área, localização e padrão/conservação. Em seguida, foram descartadas as amostras fora do intervalo de ±30% em torno da média (saneamento), e o valor unitário adotado é a média das amostras restantes, aplicado à área ${d.areaRef === 'terreno' ? 'do terreno' : 'construída'} do imóvel avaliado.</p>`)}
+  ${c ? sec('Pesquisa de mercado', `<p>A pesquisa reuniu ${c.rows.length} imóve${c.rows.length > 1 ? 'is' : 'l'} com características semelhantes às do avaliando:</p>` + tabelaAmostras(c)) + `<div class="pt-bloco">${sec('Tratamento dos dados', tabelaHomog(c) + `<p>Média inicial: ${brl(c.m0)}/m² · intervalo de saneamento: ${brl(c.lo)} a ${brl(c.hi)}/m² · média saneada: <b>${brl(c.ms)}/m²</b> (${c.n} amostras; coeficiente de variação ${f2(c.cv)}%).</p>`)}</div>` : ''}
+  ${c ? '<div class="pt-bloco">' + sec('Resultado da avaliação', `<table class="pt-res"><tr><th>Valor de mercado</th><td><b>${brl(c.valor)}</b><br><small>${extenso(c.valor)}</small></td></tr><tr><th>Valor mínimo</th><td>${brl(fx.min)}</td></tr><tr><th>Valor máximo</th><td>${brl(fx.max)}</td></tr></table><p class="pt-leg">${fx.txt} Data de referência: ${dataExtenso(d.data)}.</p>`) + '</div>' : ''}
+  ${sec('Ressalvas', `<p>Parecer elaborado com base nas informações e documentos fornecidos pelo solicitante e na vistoria realizada. Não foram investigados títulos, ônus ou débitos além dos documentos apresentados. O valor reflete as condições de mercado na data de referência e está sujeito às variações da conjuntura econômica.${d.obs ? ' ' + esc(d.obs) : ''}</p>`)}
+  ${fotos.length ? sec('Relatório fotográfico', grade(fotos, 150)) : ''}
+  ${sec('Considerações finais', `<p>${d.consideracoes ? esc(d.consideracoes) : 'Considerando a pesquisa de mercado, o tratamento técnico dos dados e as características do imóvel verificadas na vistoria, entendo que o valor indicado neste parecer representa, com grau de precisão satisfatório, o valor de mercado do imóvel na data de referência.'}</p>`)}
+  ${sec('Avaliador', `<p><b>${esc(cfg.nome)}</b>, Corretor e Avaliador Imobiliário, CRECI ${esc(cfg.creci)}${cfg.cnai ? `, CNAI nº ${esc(cfg.cnai)}` : ''}.${cfg.curriculo ? ' ' + esc(cfg.curriculo) : ''}</p>`)}`;
 }
 function telaPTAM() {
   const lista = D.docs.filter(d => d.tipo === 'ptam').sort((a, b) => b.data.localeCompare(a.data));
@@ -705,10 +734,10 @@ function telaPTAM() {
   return html + `<p class="meta" style="margin-top:12px">O PTAM é o parecer de avaliação próprio do corretor (Resolução COFECI nº 1.066/2007). Não substitui o laudo de avaliação de engenheiro ou arquiteto (NBR 14653).</p>`;
 }
 function formPTAM(d = {}) {
-  const p = JSON.parse(JSON.stringify(d.id || d.amostras ? d : { data: hoje(), vistoria: hoje(), objetivo: OBJETIVOS[0], areaRef: 'construida', padrao: 'Normal', conservacao: 'Bom', fOferta: 0.9, amostras: [{}, {}, {}] }));
+  const p = JSON.parse(JSON.stringify(d.id || d.amostras ? d : { data: hoje(), vistoria: hoje(), objetivo: OBJETIVOS[0], areaRef: 'construida', padrao: 'Normal', conservacao: 'Bom', fOferta: 0.9, faixa: '10', amostras: [{}, {}, {}] }));
   const am = (a, k) => `<div class="card" style="padding:10px 12px"><div class="row" style="justify-content:space-between"><b>Amostra ${k + 1}</b><button class="btn sm danger" data-rm="${k}">Remover</button></div>
-    <div class="cols">${['end:Localização', 'fonte:Fonte (site, contato)'].map(x => { const [f, l] = x.split(':'); return `<label class="f">${l}<input data-i="${k}" data-f="${f}" value="${esc(a[f] || '')}"></label>`; }).join('')}
-    <label class="f">Tipo<select data-i="${k}" data-f="tipo">${['Oferta', 'Transação'].map(t => `<option ${a.tipo === t ? 'selected' : ''}>${t}</option>`).join('')}</select></label>
+    ${`<label class="f">Descrição curta<input data-i="${k}" data-f="desc" placeholder="Ex.: casa usada próxima ao colégio" value="${esc(a.desc || '')}"></label>`}<div class="cols">${['end:Endereço / localização', 'fonte:Fonte (nome e contato)'].map(x => { const [f, l] = x.split(':'); return `<label class="f">${l}<input data-i="${k}" data-f="${f}" value="${esc(a[f] || '')}"></label>`; }).join('')}
+    <label class="f">Situação<select data-i="${k}" data-f="tipo">${['Oferta', 'Vendida'].map(t => `<option ${(a.tipo === 'Transação' ? 'Vendida' : a.tipo) === t ? 'selected' : ''}>${t}</option>`).join('')}</select></label>
     <label class="f">Valor (R$)<input data-i="${k}" data-f="valor" inputmode="decimal" value="${esc(a.valor || '')}"></label><label class="f">Área (m²)<input data-i="${k}" data-f="area" inputmode="decimal" value="${esc(a.area || '')}"></label>
     <label class="f">Fator localização<input data-i="${k}" data-f="fLoc" inputmode="decimal" placeholder="1,00" value="${esc(a.fLoc || '')}"></label><label class="f">Fator padrão/conserv.<input data-i="${k}" data-f="fPad" inputmode="decimal" placeholder="1,00" value="${esc(a.fPad || '')}"></label></div></div>`;
   const desenhar = () => {
@@ -718,22 +747,23 @@ function formPTAM(d = {}) {
       <div class="cols">${campo('Proprietário(a)', 'prop', p.prop)}${campo('Matrícula nº', 'matricula', p.matricula)}${campo('Cartório', 'cartorio', p.cartorio)}</div>${campo('Endereço completo ou localização', 'end', p.end)}</fieldset>
     <fieldset><legend>3. Caracterização</legend><div class="cols">${campo('Área do terreno (m²)', 'areaTerreno', p.areaTerreno || '', 'text', 'inputmode="decimal"')}${campo('Área construída (m²)', 'areaConst', p.areaConst || '', 'text', 'inputmode="decimal"')}${sel('Calcular sobre a área', 'areaRef', p.areaRef, [['construida', 'Construída'], ['terreno', 'Do terreno']])}${sel('Padrão', 'padrao', p.padrao, ['Baixo', 'Normal', 'Alto'])}${sel('Conservação', 'conservacao', p.conservacao, ['Ruim', 'Regular', 'Bom', 'Ótimo'])}${campo('Data da vistoria', 'vistoria', p.vistoria, 'date')}</div>
       <button class="btn sm ghost" id="ptMedir" style="margin-bottom:10px">Medir área com a trena</button>
-      ${area('Medidas, localização e confrontações', 'medidas', p.medidas)}${area('Acessórios e benfeitorias', 'benfeitorias', p.benfeitorias)}${area('Vizinhança e infraestrutura', 'vizinhanca', p.vizinhanca)}${area('Aproveitamento econômico', 'aproveitamento', p.aproveitamento)}</fieldset>
+      ${area('Medidas, localização e confrontações', 'medidas', p.medidas)}${area('Acessórios e benfeitorias', 'benfeitorias', p.benfeitorias)}${area('Localização, vizinhança e infraestrutura', 'vizinhanca', p.vizinhanca)}${area('Aproveitamento econômico', 'aproveitamento', p.aproveitamento)}</fieldset>
     <fieldset><legend>4. Pesquisa de mercado</legend><p class="meta" style="margin-top:0">Imóveis parecidos na mesma região. Fatores de localização e padrão: use acima de 1 quando o imóvel avaliado for <b>melhor</b> que a amostra, abaixo de 1 quando for pior. Deixe em branco para 1,00.</p>
       ${campo('Fator de oferta (margem de negociação)', 'fOferta', p.fOferta, 'text', 'inputmode="decimal"')}
       <div id="ptAm">${(p.amostras || []).map(am).join('')}</div><button class="btn ghost sm" id="ptAdd" style="margin-bottom:10px">+ Adicionar amostra</button></fieldset>
-    ${camposFoto('ptF', 'Fotos da vistoria')}<p class="meta" style="margin:-6px 0 12px">Sem fotos aqui, o parecer usa as fotos do imóvel cadastrado.</p>
-    <fieldset><legend>5. Resultado</legend><div id="ptRes"></div>${campo('Data de referência do valor', 'data', p.data, 'date')}${area('Ressalvas adicionais (opcional)', 'obs', p.obs)}</fieldset>`,
+    ${camposFoto('ptF', 'Fotos da vistoria')}<p class="meta" style="margin:-6px 0 12px">A primeira foto vai na capa (de preferência a fachada). Sem fotos aqui, o parecer usa as fotos do imóvel cadastrado.</p>
+    ${camposFoto('ptL', 'Imagens de localização (satélite / mapa)')}<p class="meta" style="margin:-6px 0 12px">Dica: tire um print do Google Maps ou Google Earth com o imóvel marcado.</p>
+    <fieldset><legend>5. Resultado</legend><div id="ptRes"></div>${sel('Valor mínimo e máximo', 'faixa', p.faixa ?? '10', [['', 'Pela faixa das amostras'], ['5', '5% para mais e para menos'], ['10', '10% para mais e para menos'], ['15', '15% para mais e para menos']])}${campo('Data de referência do valor', 'data', p.data, 'date')}${area('Ressalvas adicionais (opcional)', 'obs', p.obs)}${area('Considerações finais (opcional, substitui o texto padrão)', 'consideracoes', p.consideracoes)}</fieldset>`,
     [{ t: 'Gerar parecer', fn: () => { sync(); if (!calcPT(p)) return toast('Informe a área e ao menos uma amostra.'); if (!p.cliente && !p.solicitanteNome) return toast('Informe o solicitante.'); if (d.id) Object.assign(d, p); else { d = { ...p, id: uid(), tipo: 'ptam', ass: {} }; D.docs.push(d); } salvar(); render(); verDoc(d.id); } }]);
     const corpo = $('#fCorpo');
-    corpo.oninput = corpo.onchange = () => { if (!$('#ptRes')) return; sync(); $('#ptRes').innerHTML = resumoPT(calcPT(p)); };
+    corpo.oninput = corpo.onchange = () => { if (!$('#ptRes')) return; sync(); $('#ptRes').innerHTML = resumoPT(calcPT(p), p); };
     $('#ptAdd').onclick = () => { sync(); p.amostras.push({}); const y = corpo.scrollTop; desenhar(); $('#fCorpo').scrollTop = y; };
     corpo.querySelectorAll('[data-rm]').forEach(b => b.onclick = () => { sync(); p.amostras.splice(+b.dataset.rm, 1); const y = corpo.scrollTop; desenhar(); $('#fCorpo').scrollTop = y; });
     $('#ptPuxar').onclick = () => { sync(); const i = imv(p.imovel); if (!i) return toast('Escolha um imóvel cadastrado.'); const o = cli(i.prop); Object.assign(p, { prop: o ? o.nome : p.prop, matricula: i.matricula, cartorio: i.cartorio, end: [i.end, i.bairro, i.cidade].filter(Boolean).join(', '), areaTerreno: i.area || '', areaConst: i.construida || '', areaRef: num(i.construida) ? 'construida' : 'terreno', benfeitorias: p.benfeitorias || [composicao(i), i.desc].filter(Boolean).join('. '), medidas: p.medidas || (i.medidas ? i.medidas + ' (medição expedita com trena)' : '') }); const y = corpo.scrollTop; desenhar(); $('#fCorpo').scrollTop = y; toast('Dados do imóvel preenchidos.'); };
     $('#ptMedir').onclick = () => { sync(); medirArea((r, modo) => { const v = Math.round(r.area * 100) / 100; if (modo === 'com') { p.areaConst = v; p.areaRef = 'construida'; } else { p.areaTerreno = v; if (!p.areaConst) p.areaRef = 'terreno'; if (r.txt && !p.medidas) p.medidas = r.txt + ' (medição expedita com trena)'; } const real = d.id ? D.docs.find(x => x.id === d.id) : null; if (real) { Object.assign(real, p); formPTAM(real); } else formPTAM(p); toast(modo === 'com' ? 'Área construída preenchida.' : 'Área do terreno preenchida.'); }, 'Usar no parecer'); };
-    p.fotos = p.fotos || []; ligarFotos('ptF', p.fotos);
+    p.fotos = p.fotos || []; ligarFotos('ptF', p.fotos); p.fotosLoc = p.fotosLoc || []; ligarFotos('ptL', p.fotosLoc);
     ligarNovo({ salvarEstado: () => { sync(); return p; }, abrir: (st, c, id) => { st[c] = id; const real = d.id ? D.docs.find(x => x.id === d.id) : null; if (real) { Object.assign(real, st); formPTAM(real); } else formPTAM(st); } });
-    $('#ptRes').innerHTML = resumoPT(calcPT(p));
+    $('#ptRes').innerHTML = resumoPT(calcPT(p), p);
   };
   const sync = () => { const c = $('#fCorpo'); c.querySelectorAll('[name]').forEach(el => p[el.name] = el.value.trim()); c.querySelectorAll('[data-i]').forEach(el => { p.amostras[+el.dataset.i][el.dataset.f] = el.value.trim(); }); };
   desenhar();

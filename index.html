@@ -162,7 +162,7 @@ legend{font-family:Marcellus,serif;color:var(--gold2);padding:0 6px}
 <body>
 <header class="top">
   <img id="logoTopo" alt="Fabio de Oliveira — Corretor de Imóveis">
-  <span class="plano" id="planoTopo">Plano Básico · teste</span>
+  <span class="plano" id="planoTopo">Plano Pro</span>
 </header>
 <main id="app"></main>
 <nav class="tabs" id="tabs">
@@ -259,7 +259,7 @@ let D;
 try { D = JSON.parse(localStorage.getItem(CHAVE)) || exemplo(); } catch (e) { D = exemplo(); }
 D.docs = D.docs || []; Object.assign(D.cfg, { nome: 'Fabio de Oliveira', creci: '8984', plano: 'pro', logo: '' }); if (!D.cfg.cnai) D.cfg.cnai = '24049';
 if (!D.docs.some(x => x.tipo === 'ptam') && !D._ptamEx) { const c = D.imoveis.find(x => x.cod === 'FO-001'); D.docs.push(ptamExemplo(c ? c.id : '', 'João Lima (exemplo)')); D._ptamEx = 1; }
-function salvar() { try { localStorage.setItem(CHAVE, JSON.stringify(D)); } catch (e) { toast('Memória cheia: apague fotos antigas ou faça uma cópia de segurança.'); } }
+function salvar() { try { localStorage.setItem(CHAVE, JSON.stringify(D)); } catch (e) { toast('Memória cheia: apague fotos antigas ou faça uma cópia de segurança.'); } if (typeof nvAgendar === 'function') nvAgendar(); }
 const cli = id => D.clientes.find(x => x.id === id);
 const imv = id => D.imoveis.find(x => x.id === id);
 const logo = () => LOGO_PADRAO;
@@ -309,9 +309,9 @@ let aba = 'agenda', filtro = 'Todos', sub = '';
 function titulo(t, s, botao = '') { return `<div class="titulo"><div><h1>${t}</h1>${s ? `<small>${s}</small>` : ''}</div>${botao}</div>`; }
 function render() {
   document.querySelectorAll('#tabs button').forEach(b => b.classList.toggle('on', b.dataset.t === aba));
-  $('#logoTopo').src = logo(); $('#planoTopo').textContent = D.cfg.plano === 'pro' ? 'Plano Pro · piloto' : 'Plano Básico · teste';
+  $('#logoTopo').src = logo(); $('#planoTopo').textContent = D.cfg.plano === 'pro' ? 'Plano Pro' : 'Plano Básico';
   const T = { agenda: telaAgenda, clientes: telaClientes, imoveis: telaImoveis, docs: telaDocs, mais: telaMais }[aba];
-  $('#app').innerHTML = T() + `<p class="rod"><b>ImóvelCase</b> · desenvolvido por Monólitos Digital<br>Versão de teste — os dados ficam guardados neste aparelho.</p>`;
+  $('#app').innerHTML = T() + `<p class="rod"><b>ImóvelCase</b> · desenvolvido por Monólitos Digital<br>${nvLogado() ? 'Dados guardados na nuvem.' : 'Dados guardados neste aparelho. Ative a nuvem em Mais → Ajustes.'}</p>`;
 }
 document.querySelectorAll('#tabs button').forEach(b => b.onclick = () => { aba = b.dataset.t; sub = ''; filtro = 'Todos'; render(); scrollTo(0, 0); });
 $('#app').addEventListener('click', e => { const el = e.target.closest('[data-a]'); if (!el) return; e.preventDefault(); const [acao, id] = el.dataset.a.split(':'); (ACOES[acao] || (() => {}))(id, el); });
@@ -614,73 +614,13 @@ function telaFin() {
   let html = titulo('Financeiro', 'Valores líquidos, já descontada a parte do parceiro', voltar);
   html += `<div class="kpis"><div class="kpi"><span>A receber</span><b>${brl(aRec.reduce((s, c) => s + liq(c), 0))}</b><span>${aRec.length} negócio${aRec.length === 1 ? '' : 's'}</span></div>
     <div class="kpi claro"><span>Recebido em ${ano}</span><b>${brl(rec.filter(c => String(c.prevista).startsWith(ano)).reduce((s, c) => s + liq(c), 0))}</b><span>${rec.length} negócio${rec.length === 1 ? '' : 's'} no total</span></div></div>
-    <div class="row" style="margin-bottom:10px"><button class="btn gold" data-a="comNova">+ Nova comissão</button><button class="btn ghost" data-a="relFin">Relatório de faturamento</button></div>`;
+    <div class="row" style="margin-bottom:10px"><button class="btn gold" data-a="comNova">+ Nova comissão</button></div>`;
   if (!D.comissoes.length) html += `<div class="vazio">Nenhuma comissão lançada.</div>`;
   for (const c of [...D.comissoes].sort((a, b) => String(a.prevista).localeCompare(String(b.prevista)))) {
     html += `<div class="card click" data-a="comEditar:${c.id}"><div class="row" style="justify-content:space-between"><h3>${esc(c.descr)}</h3><span class="chip ${c.status === 'Recebida' ? 'ok' : 'warn'}">${esc(c.status)}</span></div>
       <div class="row" style="justify-content:space-between;margin-top:4px"><span class="meta">Negócio ${brl(c.valor)} · ${esc(c.pct)}%${num(c.pctParc) ? ` · ${esc(c.pctParc)}% p/ ${esc(c.parceiro || 'parceiro')}` : ''} · ${dataBR(c.prevista)}</span><span class="preco">${brl(liq(c))}</span></div></div>`;
   }
   return html;
-}
-
-/* ---------- relatório de faturamento (comissões) ---------- */
-let relK = 'mes', relDe = '', relAte = '';
-function relPerIC(k) {
- const h = hoje(), m = h.slice(0, 7), y = h.slice(0, 4);
- const mes = n => { const d = new Date(+m.slice(0, 4), +m.slice(5, 7) - 1 + n, 1); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-01'; };
- if (k === 'mes') return [m + '-01', m + '-31'];
- if (k === 'ant') { const a = mes(-1).slice(0, 7); return [a + '-01', a + '-31']; }
- if (k === 'tri') return [mes(-2), m + '-31'];
- if (k === 'ano') return [y + '-01-01', y + '-12-31'];
- const a = relDe || m + '-01', b = relAte || h; return a <= b ? [a, b] : [b, a];
-}
-function relDadosIC(a, b) {
- const dentro = s => s && s >= a && s <= b, h = hoje();
- const bruto = c => num(c.valor) * num(c.pct) / 100, parc = c => bruto(c) * num(c.pctParc) / 100, liq = c => bruto(c) - parc(c);
- const tipo = c => { const i = c.imovel ? D.imoveis.find(x => x.id === c.imovel) : null; return i ? (i.fin === 'Aluguel' ? 'Aluguel' : 'Venda') : 'Sem imóvel vinculado'; };
- const rec = D.comissoes.filter(c => c.status === 'Recebida' && dentro(c.prevista)).sort((x, y) => String(x.prevista).localeCompare(String(y.prevista)));
- const aRec = D.comissoes.filter(c => c.status !== 'Recebida' && dentro(c.prevista)).sort((x, y) => String(x.prevista).localeCompare(String(y.prevista)));
- const atras = D.comissoes.filter(c => c.status !== 'Recebida' && c.prevista && c.prevista < h);
- const soma = (l, f) => l.reduce((s, c) => s + f(c), 0);
- const porTipo = {}; rec.forEach(c => { const t = tipo(c); porTipo[t] = porTipo[t] || { n: 0, v: 0 }; porTipo[t].n++; porTipo[t].v += liq(c); });
- const porParc = {}; rec.filter(c => num(c.pctParc)).forEach(c => { const p = c.parceiro || 'Parceiro'; porParc[p] = (porParc[p] || 0) + parc(c); });
- return { a, b, rec, aRec, atras, tipo, liq, bruto, parc,
-  recLiq: soma(rec, liq), recNeg: soma(rec, c => num(c.valor)), recParc: soma(rec, parc), aRecLiq: soma(aRec, liq), atrasLiq: soma(atras, liq),
-  porTipo: Object.entries(porTipo).sort((x, y) => y[1].v - x[1].v), porParc: Object.entries(porParc).sort((x, y) => y[1] - x[1]) };
-}
-function relHTMLIC(d) {
- const linha = (l, s, v) => `<div class="row" style="justify-content:space-between;border-bottom:1px solid var(--line);padding:8px 0"><span><b>${esc(l)}</b>${s ? `<br><span class="meta">${esc(s)}</span>` : ''}</span><span class="preco">${v}</span></div>`;
- return `<p class="meta" style="margin:4px 0 10px">${dataBR(d.a)} a ${dataBR(d.b)} · valores líquidos (já descontada a parte do parceiro)</p>
- <div class="kpis"><div class="kpi"><span>Recebido</span><b>${brl(d.recLiq)}</b><span>${d.rec.length} negócio${d.rec.length === 1 ? '' : 's'}</span></div>
- <div class="kpi claro"><span>A receber no período</span><b>${brl(d.aRecLiq)}</b><span>${d.aRec.length} negócio${d.aRec.length === 1 ? '' : 's'}</span></div></div>
- ${d.atras.length ? `<div class="aviso">Previstas e ainda não recebidas (vencidas): <b>${brl(d.atrasLiq)}</b> em ${d.atras.length} negócio${d.atras.length === 1 ? '' : 's'}.</div>` : ''}
- <p class="meta">Valor dos negócios recebidos: <b>${brl(d.recNeg)}</b>${d.recParc ? ` · repassado a parceiros: <b>${brl(d.recParc)}</b>` : ''}</p>
- <h3 style="margin:14px 0 4px">Recebido por tipo</h3>${d.porTipo.length ? d.porTipo.map(([t, o]) => linha(t, o.n + ' negócio' + (o.n === 1 ? '' : 's'), brl(o.v))).join('') : '<div class="vazio">Nenhuma comissão recebida no período.</div>'}
- ${d.porParc.length ? `<h3 style="margin:14px 0 4px">Parcerias</h3>${d.porParc.map(([p, v]) => linha(p, 'parte do parceiro', brl(v))).join('')}` : ''}
- <h3 style="margin:14px 0 4px">Negócios</h3>${[...d.rec, ...d.aRec].length ? [...d.rec, ...d.aRec].map(c => linha(c.descr, dataBR(c.prevista) + ' · ' + d.tipo(c) + ' · ' + c.status, brl(d.liq(c)))).join('') : '<div class="vazio">Nenhum negócio no período.</div>'}`;
-}
-function relDocIC(d) {
- const tr = (c) => `<tr><td>${dataBR(c.prevista)}</td><td>${esc(c.descr)}</td><td>${esc(d.tipo(c))}</td><td>${esc(c.status)}</td><td style="text-align:right">${brl(num(c.valor))}</td><td style="text-align:right">${brl(d.liq(c))}</td></tr>`;
- const agora = new Date();
- return `<div class="doc">${cabecalho()}<h2>RELATÓRIO DE FATURAMENTO</h2>
- <p><b>Período:</b> ${dataBR(d.a)} a ${dataBR(d.b)} · valores líquidos de comissão, já descontada a parte de parceiros.</p>
- <table><tr><th>Recebido</th><td><b>${brl(d.recLiq)}</b> (${d.rec.length} negócio${d.rec.length === 1 ? '' : 's'})</td><th>A receber no período</th><td><b>${brl(d.aRecLiq)}</b> (${d.aRec.length})</td></tr>
- <tr><th>Valor dos negócios recebidos</th><td>${brl(d.recNeg)}</td><th>Repassado a parceiros</th><td>${brl(d.recParc)}</td></tr>
- ${d.atras.length ? `<tr><th>Vencidas, não recebidas</th><td colspan="3">${brl(d.atrasLiq)} (${d.atras.length} negócio${d.atras.length === 1 ? '' : 's'})</td></tr>` : ''}</table>
- ${d.porTipo.length ? `<h3>Recebido por tipo</h3><table>${d.porTipo.map(([t, o]) => `<tr><th>${esc(t)}</th><td>${o.n} negócio${o.n === 1 ? '' : 's'}</td><td style="text-align:right"><b>${brl(o.v)}</b></td></tr>`).join('')}</table>` : ''}
- ${d.porParc.length ? `<h3>Parcerias</h3><table>${d.porParc.map(([p, v]) => `<tr><th>${esc(p)}</th><td style="text-align:right">${brl(v)}</td></tr>`).join('')}</table>` : ''}
- <h3>Negócios do período</h3>${[...d.rec, ...d.aRec].length ? `<table><tr><th>Data</th><th>Negócio</th><th>Tipo</th><th>Situação</th><th style="text-align:right">Valor do negócio</th><th style="text-align:right">Comissão líquida</th></tr>${[...d.rec, ...d.aRec].map(tr).join('')}</table>` : '<p>Nenhum negócio no período.</p>'}
- <p class="rp">Relatório gerado em ${agora.toLocaleDateString('pt-BR')} às ${agora.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })} · ${esc(D.cfg.nome)} · CRECI ${esc(D.cfg.creci)} · ImóvelCase, desenvolvido por Monólitos Digital</p></div>`;
-}
-function relFin() {
- const per = [['mes', 'Este mês'], ['ant', 'Mês anterior'], ['tri', 'Últimos 3 meses'], ['ano', 'Este ano'], ['per', 'Escolher datas']];
- abrir('Relatório de faturamento', `<div class="filtros" id="rlPer">${per.map(([k, t]) => `<button type="button" class="${k === relK ? 'on' : ''}" data-k="${k}">${t}</button>`).join('')}</div>
- <div class="cols" id="rlDatas" style="display:${relK === 'per' ? 'grid' : 'none'}"><label class="f">De<input type="date" id="rlDe" value="${relDe}"></label><label class="f">Até<input type="date" id="rlAte" value="${relAte}"></label></div>
- <div id="rlRes"></div>`, [{ t: 'Gerar PDF', fn: () => { const [a, b] = relPerIC(relK); imprimir(relDocIC(relDadosIC(a, b))); } }]);
- const upd = () => { const [a, b] = relPerIC(relK); $('#rlRes').innerHTML = relHTMLIC(relDadosIC(a, b)); };
- document.querySelectorAll('#rlPer button').forEach(bt => bt.onclick = () => { relK = bt.dataset.k; document.querySelectorAll('#rlPer button').forEach(x => x.classList.toggle('on', x === bt)); $('#rlDatas').style.display = relK === 'per' ? 'grid' : 'none'; if (relK === 'per' && !relDe) { relDe = hoje().slice(0, 7) + '-01'; relAte = hoje(); $('#rlDe').value = relDe; $('#rlAte').value = relAte; } upd(); });
- $('#rlDe').onchange = () => { relDe = $('#rlDe').value; upd(); }; $('#rlAte').onchange = () => { relAte = $('#rlAte').value; upd(); };
- upd();
 }
 function formComissao(c = {}) {
   abrir(c.id ? 'Editar comissão' : 'Nova comissão', `${campo('Descrição', 'descr', c.descr, 'text', 'placeholder="Ex.: Venda casa Centro"')}${sel('Imóvel (opcional)', 'imovel', c.imovel, opsImv())}
@@ -708,8 +648,9 @@ function telaAjustes() {
   return titulo('Ajustes', 'Dados que aparecem nos documentos', voltar) + `<div class="card" id="cfgForm">
     <div class="trava"><b>${esc(c.nome)}</b> · CRECI ${esc(c.creci)}<br><span class="meta">Nome, CRECI e logo são fixos da sua licença. Para alterar, fale com a Monólitos Digital.</span></div><div class="cols">${campo('CPF', 'cpf', c.cpf)}${campo('WhatsApp', 'fone', c.fone, 'tel')}${campo('E-mail', 'email', c.email, 'email')}</div>${campo('Cidade (para os documentos)', 'cidade', c.cidade)}${campo('Nº CNAI (opcional)', 'cnai', c.cnai)}<label class="f">Breve currículo (aparece no PTAM)<textarea name="curriculo" placeholder="Ex.: Corretor de imóveis desde..., atuação em..., cursos de avaliação...">${esc(c.curriculo)}</textarea></label>
     <div class="row"><button class="btn" data-a="cfgSalvar">Salvar dados</button></div></div>
-    <div class="card"><h3>Plano</h3><p class="meta">Você está no ${c.plano === 'pro' ? '<b>Plano Pro (piloto)</b>, com Avaliação PTAM incluída' : '<b>Plano Básico (versão de teste)</b>. Avaliação PTAM no Pro'}; consulta CPF/CNPJ no Premium.</p></div>
-    <div class="card"><h3>Cópia de segurança</h3><p class="meta">Nesta versão de teste, os dados ficam só neste aparelho. Na versão final, ficam também na nuvem.</p>
+    <div class="card"><h3>Plano</h3><p class="meta">Você está no ${c.plano === 'pro' ? '<b>Plano Pro</b>, com Avaliação PTAM incluída' : '<b>Plano Básico</b>. Avaliação PTAM no Pro'}; consulta CPF/CNPJ no Premium.</p></div>
+    ${cardNuvem()}
+    <div class="card"><h3>Cópia de segurança</h3><p class="meta">Baixe uma cópia dos seus dados para guardar no WhatsApp ou no e-mail.</p>
     <div class="row"><button class="btn ghost" data-a="backup">Baixar cópia</button><label class="btn ghost">Restaurar cópia<input type="file" accept=".json,application/json" hidden id="bkIn"></label></div></div>
     <div class="card"><h3>Dados de exemplo</h3><p class="meta">Os clientes e imóveis marcados "(exemplo)" são fictícios, para você testar.</p><div class="row"><button class="btn ghost" data-a="exemplo">Recarregar exemplos</button><button class="btn danger" data-a="zerar">Apagar tudo e começar do zero</button></div></div>`;
 }
@@ -1026,7 +967,7 @@ const AJUDA = [
   ['Publicar nas redes', ['No card do imóvel, toque em Publicar nas redes.', 'Escolha Feed (4:5) ou Story/Status (9:16). Com várias fotos, deixe o Carrossel marcado.', 'Toque em Compartilhar e escolha Instagram, Facebook ou WhatsApp.', 'No Instagram, a legenda já está copiada: na tela de legenda, toque e segure e escolha Colar.']],
   ['Documentos e assinatura', ['Na aba Documentos, escolha o tipo, o cliente e o imóvel. Se ainda não estiverem cadastrados, use "+ Cadastrar novo…" na própria lista.', 'Toque em Gerar documento. No topo, os botões Assinar: cada pessoa assina com o dedo e você toca em Salvar assinatura.', 'Gerar PDF → "Salvar como PDF" e envie pelo WhatsApp.', 'Os textos são modelos de referência: peça a revisão de um advogado antes de usar com clientes reais.']],
   ['Avaliação (PTAM)', ['Mais → Avaliação (PTAM) → + Novo parecer.', 'Escolha o imóvel e toque em Puxar dados do imóvel.', 'Cadastre de 3 a 5 ou mais imóveis parecidos (valor e área). Fatores de localização e padrão: acima de 1 se o seu imóvel é melhor que a amostra, abaixo de 1 se é pior.', 'Confira o valor em Resultado, toque em Gerar parecer, assine e gere o PDF.']],
-  ['Financeiro e cópia de segurança', ['Mais → Financeiro → + Nova comissão. Quando receber, mude para Recebida. Gerar recibo cria o recibo com valor por extenso.', 'Mais → Financeiro → Relatório de faturamento: escolha o período (este mês, mês anterior, últimos 3 meses, este ano ou datas livres) e veja comissões recebidas e a receber, por venda e aluguel, e o que foi para parceiros. Gerar PDF sai com a sua marca.', 'Mais → Ajustes → Baixar cópia: faça de vez em quando. Restaurar cópia recupera tudo num celular novo.', 'Para atualizar o app, abra com internet. Se uma novidade não aparecer, feche e abra de novo.']]
+  ['Financeiro e cópia de segurança', ['Mais → Financeiro → + Nova comissão. Quando receber, mude para Recebida. Gerar recibo cria o recibo com valor por extenso.', 'Mais → Ajustes → Baixar cópia: faça de vez em quando. Restaurar cópia recupera tudo num celular novo.', 'Para atualizar o app, abra com internet. Se uma novidade não aparecer, feche e abra de novo.']]
 ];
 function telaAjuda() {
   return titulo('Como usar', 'Passo a passo de cada parte do app', voltar) + AJUDA.map(([t, ps], k) => `<details class="card ajuda" ${k === 0 ? 'open' : ''}><summary><h3>${k + 1}. ${t}</h3></summary><ol>${ps.map(p => `<li>${esc(p)}</li>`).join('')}</ol></details>`).join('');
@@ -1134,7 +1075,137 @@ function medirArea(volta, rotulo = 'Usar no imóvel') {
 }
 function guia(n) { const P = [...Array(n)].map((_, i) => { const a = -Math.PI / 2 - Math.PI / n + i * 2 * Math.PI / n; return [10 * Math.cos(a), 10 * Math.sin(a)]; }); return { pts: P, lab: P.map((_, i) => 'lado ' + (i + 1)), cantos: true, diags: [...Array(Math.max(0, n - 3))].map((_, j) => j + 2) }; }
 
+/* ---------- Nuvem (Supabase): login e sincronização ---------- */
+const NV = { url: 'https://pmxmeqzudvxxpezfgugp.supabase.co', key: 'sb_publishable_ABeM7fDuGDlje4iXGMOGXA_GOmbz07I', chave: 'imovelcase_nuvem', colecoes: ['clientes', 'imoveis', 'agenda', 'docs', 'comissoes'] };
+let NS = (() => { try { return JSON.parse(localStorage.getItem(NV.chave)) || {}; } catch (e) { return {}; } })();
+const nvSalvar = () => { try { localStorage.setItem(NV.chave, JSON.stringify(NS)); } catch (e) {} };
+const nvLogado = () => !!(NS.refresh && NS.uid);
+const hashTxt = s => { let h = 2166136261; for (let k = 0; k < s.length; k++) { h ^= s.charCodeAt(k); h = Math.imul(h, 16777619); } return (h >>> 0).toString(36) + ':' + s.length; };
+async function nvAuth(caminho, corpo) {
+  const r = await fetch(NV.url + '/auth/v1/' + caminho, { method: 'POST', headers: { apikey: NV.key, 'Content-Type': 'application/json' }, body: JSON.stringify(corpo) });
+  const j = await r.json().catch(() => ({})); if (!r.ok) throw new Error(j.msg || j.error_description || j.message || ('Erro ' + r.status)); return j;
+}
+function nvSessao(j) { NS.access = j.access_token; NS.refresh = j.refresh_token; NS.exp = Date.now() + (j.expires_in || 3600) * 1000; if (j.user) { NS.uid = j.user.id; NS.email = j.user.email; } nvSalvar(); }
+async function nvToken() {
+  if (!nvLogado()) throw new Error('sem sessão');
+  if (NS.access && NS.exp > Date.now() + 60000) return NS.access;
+  try { nvSessao(await nvAuth('token?grant_type=refresh_token', { refresh_token: NS.refresh })); } catch (e) { if (/invalid|not found|expired/i.test(e.message)) { NS = {}; nvSalvar(); } throw e; }
+  return NS.access;
+}
+async function nvRest(metodo, query, corpo, extra = {}) {
+  const t = await nvToken();
+  const r = await fetch(NV.url + '/rest/v1/registros' + query, { method: metodo, headers: { apikey: NV.key, Authorization: 'Bearer ' + t, 'Content-Type': 'application/json', ...extra }, body: corpo ? JSON.stringify(corpo) : undefined });
+  if (!r.ok) { const j = await r.json().catch(() => ({})); throw new Error(j.message || ('Erro ' + r.status)); }
+  return r.status === 204 ? null : r.json().catch(() => null);
+}
+function nvItens() {
+  const m = new Map(); m.set('cfg|cfg', D.cfg);
+  NV.colecoes.forEach(c => (D[c] || []).forEach(x => { if (x && x.id) m.set(c + '|' + x.id, x); }));
+  return m;
+}
+let nvOcupado = false, nvDe = null;
+async function nvEnviar() {
+  if (!nvLogado()) return 0;
+  const atual = nvItens(), hs = NS.hashes || {}, linhas = [], novos = {};
+  atual.forEach((v, k) => { const s = JSON.stringify(v), h = hashTxt(s); novos[k] = h; if (hs[k] !== h) { const [colecao, id] = k.split('|'); linhas.push({ user_id: NS.uid, colecao, id, dados: v, apagado: false }); } });
+  Object.keys(hs).forEach(k => { if (!atual.has(k)) { const [colecao, id] = k.split('|'); linhas.push({ user_id: NS.uid, colecao, id, dados: null, apagado: true }); } });
+  if (!linhas.length) return 0;
+  let lote = [], tam = 0;
+  const manda = async () => { if (!lote.length) return; await nvRest('POST', '?on_conflict=user_id,colecao,id', lote, { Prefer: 'resolution=merge-duplicates,return=minimal' }); lote = []; tam = 0; };
+  for (const l of linhas) { const t = JSON.stringify(l).length; if (tam + t > 1500000) await manda(); lote.push(l); tam += t; }
+  await manda();
+  NS.hashes = novos; nvSalvar(); return linhas.length;
+}
+async function nvBaixar(tudo) {
+  if (!nvLogado()) return 0;
+  const desde = !tudo && NS.ultimo ? '&atualizado=gt.' + encodeURIComponent(NS.ultimo) : '';
+  const rows = await nvRest('GET', '?select=colecao,id,dados,apagado,atualizado&order=atualizado.asc' + desde) || [];
+  NS.hashes = NS.hashes || {};
+  rows.forEach(r => {
+    const k = r.colecao + '|' + r.id;
+    if (r.colecao === 'cfg') { if (r.dados) { D.cfg = Object.assign(D.cfg || {}, r.dados); NS.hashes[k] = hashTxt(JSON.stringify(D.cfg)); } }
+    else if (NV.colecoes.includes(r.colecao)) {
+      const lst = D[r.colecao] = D[r.colecao] || [], i = lst.findIndex(x => x.id === r.id);
+      if (r.apagado || !r.dados) { if (i >= 0) lst.splice(i, 1); delete NS.hashes[k]; }
+      else { if (i >= 0) lst[i] = r.dados; else lst.push(r.dados); NS.hashes[k] = hashTxt(JSON.stringify(r.dados)); }
+    }
+    if (!NS.ultimo || r.atualizado > NS.ultimo) NS.ultimo = r.atualizado;
+  });
+  nvSalvar(); return rows.length;
+}
+async function nvSync(aviso) {
+  if (!nvLogado() || nvOcupado || !navigator.onLine) return;
+  nvOcupado = true;
+  try {
+    const n = await nvBaixar(false);
+    if (n) { Object.assign(D.cfg, { nome: LICENCA.nome, creci: LICENCA.creci, plano: LICENCA.plano, logo: '' }); try { localStorage.setItem(CHAVE, JSON.stringify(D)); } catch (e) {} if (!$('#folha').classList.contains('on')) render(); }
+    await nvEnviar(); NS.quando = new Date().toISOString(); nvSalvar();
+    if (aviso) toast('Tudo sincronizado com a nuvem.');
+  } catch (e) { if (aviso) toast('Não foi possível sincronizar: ' + e.message); }
+  finally { nvOcupado = false; }
+}
+const nvAgendar = () => { if (!nvLogado()) return; clearTimeout(nvDe); nvDe = setTimeout(() => nvSync(false), 2500); };
+async function nvPrimeiroAcesso() {
+  NS.hashes = {}; NS.ultimo = null; nvSalvar();
+  const tem = await nvRest('GET', '?select=id&limit=1') || [];
+  if (tem.length) {
+    try { localStorage.setItem('imovelcase_antes_nuvem', JSON.stringify(D)); } catch (e) {}
+    const cfg = D.cfg; D = { cfg, clientes: [], imoveis: [], agenda: [], docs: [], comissoes: [] };
+    await nvBaixar(true); Object.assign(D.cfg, { nome: LICENCA.nome, creci: LICENCA.creci, plano: LICENCA.plano, logo: '' });
+    localStorage.setItem(CHAVE, JSON.stringify(D)); render(); toast('Seus dados da nuvem foram carregados neste aparelho.');
+  } else {
+    toast('Enviando seus dados para a nuvem…'); const n = await nvEnviar(); NS.ultimo = new Date().toISOString(); nvSalvar(); render(); toast(`Pronto! ${n} registro${n === 1 ? '' : 's'} na nuvem.`);
+  }
+  NS.quando = new Date().toISOString(); nvSalvar();
+}
+const TERMO = `Ao criar a conta, você concorda que a Monólitos Digital armazene na nuvem (servidor no Brasil) os dados que você cadastra no ImóvelCase — inclusive dados pessoais dos seus clientes — apenas para guardar, sincronizar e proteger as suas informações. A Monólitos Digital não usa, vende nem compartilha esses dados. Você, como corretor, é o responsável por coletá-los com o consentimento dos seus clientes, conforme a LGPD (Lei nº 13.709/2018), e pode pedir a exclusão da sua conta e dos seus dados a qualquer momento.`;
+function telaNuvem(modo = 'entrar') {
+  const criar = modo === 'criar';
+  abrir(criar ? 'Criar conta na nuvem' : 'Entrar na nuvem', `<p class="meta">${criar ? 'Com a conta, seus dados ficam guardados com segurança e aparecem iguais no celular e no computador.' : 'Entre com o e-mail e a senha da sua conta ImóvelCase.'}</p>
+    <label class="f">E-mail<input id="nvEmail" type="email" autocomplete="email" value="${esc(NS.email || D.cfg.email || '')}"></label>
+    <label class="f">Senha${criar ? ' (mínimo 6 caracteres)' : ''}<input id="nvSenha" type="password" autocomplete="${criar ? 'new-password' : 'current-password'}"></label>
+    ${criar ? `<div class="aviso" style="font-size:12.5px;line-height:1.45">${TERMO}</div><label class="f" style="flex-direction:row;align-items:center;gap:8px"><input type="checkbox" id="nvAceite" style="width:auto"> Li e concordo com o termo acima</label>` : ''}
+    <p id="nvMsg" class="meta" style="min-height:20px"></p>
+    <p class="meta">${criar ? 'Já tem conta? <a href="#" id="nvTroca">Entrar</a>' : 'Ainda não tem conta? <a href="#" id="nvTroca">Criar conta</a> · <a href="#" id="nvEsqueci">Esqueci a senha</a>'}</p>`,
+    [{ t: 'Agora não', cls: 'ghost', fn: fechar }, { t: criar ? 'Criar conta' : 'Entrar', fn: () => nvEntrar(criar) }]);
+  $('#nvTroca').onclick = e => { e.preventDefault(); telaNuvem(criar ? 'entrar' : 'criar'); };
+  const esq = $('#nvEsqueci'); if (esq) esq.onclick = async e => { e.preventDefault(); const em = $('#nvEmail').value.trim(); if (!em) { $('#nvMsg').textContent = 'Digite o seu e-mail acima.'; return; } try { await nvAuth('recover', { email: em }); $('#nvMsg').textContent = 'Enviamos um e-mail com o link para criar uma nova senha.'; } catch (x) { $('#nvMsg').textContent = x.message; } };
+}
+async function nvEntrar(criar) {
+  const em = $('#nvEmail').value.trim(), se = $('#nvSenha').value, msg = $('#nvMsg');
+  if (!em || !se) { msg.textContent = 'Preencha e-mail e senha.'; return; }
+  if (criar && !$('#nvAceite').checked) { msg.textContent = 'Para criar a conta, marque que concorda com o termo.'; return; }
+  msg.textContent = 'Aguarde…';
+  try {
+    if (criar) {
+      const j = await nvAuth('signup', { email: em, password: se, data: { licenca: 'FABIO-8984', aceite_termo: new Date().toISOString() } });
+      if (!j.access_token) { NS = { email: em }; nvSalvar(); abrir('Confirme o seu e-mail', `<p>Enviamos um e-mail para <b>${esc(em)}</b>. Abra o e-mail e toque em <b>Confirm your mail</b>.</p><p class="meta">O link abre o app e conclui a ativação da nuvem. Se não encontrar, olhe na caixa de spam.</p>`, [{ t: 'Ok', fn: fechar }]); return; }
+      nvSessao(j);
+    } else nvSessao(await nvAuth('token?grant_type=password', { email: em, password: se }));
+    fechar(); await nvPrimeiroAcesso();
+  } catch (e) {
+    msg.textContent = /invalid login/i.test(e.message) ? 'E-mail ou senha incorretos.' : /not confirmed/i.test(e.message) ? 'Confirme o seu e-mail antes de entrar (veja a sua caixa de entrada).' : /already registered/i.test(e.message) ? 'Este e-mail já tem conta. Toque em Entrar.' : e.message;
+  }
+}
+async function nvRetornoLink() {
+  const h = new URLSearchParams(location.hash.slice(1));
+  if (!h.get('access_token')) return;
+  history.replaceState(null, '', location.pathname + location.search);
+  const j = { access_token: h.get('access_token'), refresh_token: h.get('refresh_token'), expires_in: +h.get('expires_in') || 3600 };
+  try {
+    const r = await fetch(NV.url + '/auth/v1/user', { headers: { apikey: NV.key, Authorization: 'Bearer ' + j.access_token } }); const u = await r.json(); j.user = u; nvSessao(j);
+    if (h.get('type') === 'recovery') { abrir('Nova senha', `<label class="f">Nova senha<input id="nvNova" type="password" autocomplete="new-password"></label><p id="nvMsg" class="meta"></p>`, [{ t: 'Salvar senha', fn: async () => { try { const t = await nvToken(); const r2 = await fetch(NV.url + '/auth/v1/user', { method: 'PUT', headers: { apikey: NV.key, Authorization: 'Bearer ' + t, 'Content-Type': 'application/json' }, body: JSON.stringify({ password: $('#nvNova').value }) }); if (!r2.ok) throw new Error('Senha não aceita (mínimo 6 caracteres).'); fechar(); toast('Senha alterada.'); nvSync(false); } catch (x) { $('#nvMsg').textContent = x.message; } } }]); return; }
+    await nvPrimeiroAcesso(); toast('E-mail confirmado. Nuvem ativada!');
+  } catch (e) { toast('Não foi possível concluir: ' + e.message); }
+}
+function cardNuvem() {
+  if (!nvLogado()) return `<div class="card"><h3>Nuvem</h3><p class="meta">Guarde seus dados com segurança e use o app no celular e no computador com as mesmas informações.</p><div class="row"><button class="btn gold" data-a="nvCriar">Criar conta</button><button class="btn ghost" data-a="nvLogin">Já tenho conta</button></div></div>`;
+  return `<div class="card"><h3>Nuvem</h3><p class="meta">Conectado como <b>${esc(NS.email || '')}</b>.${NS.quando ? ' Última sincronização: ' + new Date(NS.quando).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' }) + '.' : ''} Seus dados são enviados automaticamente a cada alteração.</p><div class="row"><button class="btn ghost" data-a="nvAgora">Sincronizar agora</button><button class="btn ghost" data-a="nvSair">Sair da conta</button></div></div>`;
+}
+
 const ACOES = {
+  nvCriar: () => telaNuvem('criar'), nvLogin: () => telaNuvem('entrar'), nvAgora: () => nvSync(true),
+  nvSair: () => confirmar('Sair da conta da nuvem neste aparelho? Os dados continuam salvos na nuvem e neste aparelho.', () => { NS = {}; nvSalvar(); }),
   filtro: f => { filtro = f; render(); },
   agNovo: () => formAgenda(), agEditar: id => formAgenda(D.agenda.find(a => a.id === id)),
   agFeito: id => { const a = D.agenda.find(x => x.id === id); a.feito = !a.feito; salvar(); render(); },
@@ -1146,7 +1217,7 @@ const ACOES = {
   travado: k => abrir(k === 'ptam' ? 'Avaliação (PTAM)' : 'Consulta CPF/CNPJ', k === 'ptam'
     ? `<p>Gere o <b>Parecer Técnico de Avaliação Mercadológica</b> com a sua marca: amostras de mercado, tratamento dos dados e valor final, prontos em PDF.</p><p class="meta">O PTAM é o documento de avaliação próprio do corretor (Resolução COFECI 1.066/2007). O registro no CNAI é opcional, mas dá mais peso ao parecer.</p><div class="aviso">Disponível no <b>Plano Pro</b>.</div>`
     : `<p>Encontre telefone e endereço atualizados de proprietários e clientes a partir do CPF ou CNPJ, direto no app.</p><p class="meta">Cada consulta é registrada com a finalidade, como pede a LGPD. Funciona com créditos.</p><div class="aviso">Disponível no <b>Plano Premium</b>.</div>`, []),
-  comNova: () => formComissao(), relFin: () => relFin(), comEditar: id => formComissao(D.comissoes.find(c => c.id === id)),
+  comNova: () => formComissao(), comEditar: id => formComissao(D.comissoes.find(c => c.id === id)),
   pil: verPilula, medir: () => medirArea(), publicar: id => publicarRedes(id), ptNovo: () => formPTAM(),
   cfgSalvar: () => { document.querySelectorAll('#cfgForm [name]').forEach(el => { if (!['nome', 'creci', 'plano', 'logo'].includes(el.name)) D.cfg[el.name] = el.value.trim(); }); salvar(); render(); toast('Dados salvos.'); },
   logoPadrao: () => { D.cfg.logo = ''; salvar(); render(); },
@@ -1161,6 +1232,12 @@ document.addEventListener('click', e => { const a = e.target.closest('#app a[dat
 
 if ('serviceWorker' in navigator && location.protocol === 'https:' && window.self === window.top) navigator.serviceWorker.register('sw.js').catch(() => {});
 salvar(); render(); abertura(); if (!ativado()) telaAtivacao();
+nvRetornoLink().then(() => nvSync(false));
+window.addEventListener('hashchange', () => nvRetornoLink());
+setInterval(() => { if (document.visibilityState === 'visible') nvSync(false); }, 60000);
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') nvSync(false); });
+window.addEventListener('online', () => nvSync(false));
+setTimeout(() => { if (ativado() && !nvLogado() && !localStorage.getItem('imovelcase_nv_convite') && !$('#folha').classList.contains('on')) { try { localStorage.setItem('imovelcase_nv_convite', '1'); } catch (e) {} telaNuvem('criar'); } }, 2500);
 }
 </script>
 </body>

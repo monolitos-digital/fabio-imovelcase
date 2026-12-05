@@ -1145,18 +1145,30 @@ async function nvSync(aviso) {
   finally { nvOcupado = false; }
 }
 const nvAgendar = () => { if (!nvLogado()) return; clearTimeout(nvDe); nvDe = setTimeout(() => nvSync(false), 2500); };
+function semExemplos(d) {
+  const ex = new Set(), tem = x => JSON.stringify(x).includes('(exemplo)');
+  (d.clientes || []).forEach(c => { if (tem(c)) ex.add(c.id); });
+  const exImv = { 'FO-001': 'Casa 3 quartos com quintal', 'FO-002': 'Terreno plano 12 x 25', 'FO-003': 'Apartamento 2 quartos' };
+  (d.imoveis || []).forEach(m => { if (m.ex || tem(m) || ex.has(m.prop) || exImv[m.cod] === m.titulo) ex.add(m.id); });
+  const ref = x => tem(x) || [x.cliente, x.imovel, x.imovel2, x.vendedor, x.locador, x.prop].some(v => v && ex.has(v));
+  NV.colecoes.forEach(c => { d[c] = (d[c] || []).filter(x => !ex.has(x.id) && !ref(x)); });
+  return d;
+}
 async function nvPrimeiroAcesso() {
   NS.hashes = {}; NS.ultimo = null; nvSalvar();
+  try { localStorage.setItem('imovelcase_antes_nuvem', JSON.stringify(D)); } catch (e) {}
+  const local = semExemplos(JSON.parse(JSON.stringify(D)));
   const tem = await nvRest('GET', '?select=id&limit=1') || [];
-  if (tem.length) {
-    try { localStorage.setItem('imovelcase_antes_nuvem', JSON.stringify(D)); } catch (e) {}
-    const cfg = D.cfg; D = { cfg, clientes: [], imoveis: [], agenda: [], docs: [], comissoes: [] };
-    await nvBaixar(true); Object.assign(D.cfg, { nome: LICENCA.nome, creci: LICENCA.creci, plano: LICENCA.plano, logo: '' });
-    localStorage.setItem(CHAVE, JSON.stringify(D)); render(); toast('Seus dados da nuvem foram carregados neste aparelho.');
-  } else {
-    toast('Enviando seus dados para a nuvem…'); const n = await nvEnviar(); NS.ultimo = new Date().toISOString(); nvSalvar(); render(); toast(`Pronto! ${n} registro${n === 1 ? '' : 's'} na nuvem.`);
-  }
-  NS.quando = new Date().toISOString(); nvSalvar();
+  D = { cfg: D.cfg, clientes: [], imoveis: [], agenda: [], docs: [], comissoes: [] };
+  if (tem.length) await nvBaixar(true);
+  let somados = 0;
+  NV.colecoes.forEach(c => (local[c] || []).forEach(x => { if (!D[c].some(y => y.id === x.id)) { D[c].push(x); somados++; } }));
+  if (!tem.length) { const cfgL = local.cfg || {}; ['cpf', 'fone', 'email', 'cidade', 'cnai', 'curriculo'].forEach(k => { if (cfgL[k] && !D.cfg[k]) D.cfg[k] = cfgL[k]; }); }
+  Object.assign(D.cfg, { nome: LICENCA.nome, creci: LICENCA.creci, plano: LICENCA.plano, logo: '' });
+  localStorage.setItem(CHAVE, JSON.stringify(D));
+  toast('Sincronizando com a nuvem…'); const n = await nvEnviar(); await nvBaixar(false);
+  NS.quando = new Date().toISOString(); nvSalvar(); render();
+  toast(tem.length ? `Dados da nuvem carregados${somados ? ' e ' + somados + ' registro(s) deste aparelho somados' : ''}.` : `Pronto! ${n} registro${n === 1 ? '' : 's'} na nuvem.`);
 }
 const TERMO = `Ao criar a conta, você concorda que a Monólitos Digital armazene na nuvem (servidor no Brasil) os dados que você cadastra no ImóvelCase — inclusive dados pessoais dos seus clientes — apenas para guardar, sincronizar e proteger as suas informações. A Monólitos Digital não usa, vende nem compartilha esses dados. Você, como corretor, é o responsável por coletá-los com o consentimento dos seus clientes, conforme a LGPD (Lei nº 13.709/2018), e pode pedir a exclusão da sua conta e dos seus dados a qualquer momento.`;
 function telaNuvem(modo = 'entrar') {

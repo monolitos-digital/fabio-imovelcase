@@ -588,7 +588,7 @@ function telaMais() {
     ${it('sub:central', '<path d="M5 4h10l4 4v12H5z"/><path d="m9 13 2 2 4-4"/>', 'Central de Documentação', 'Checklist e pílulas para entender matrícula, escritura e registro.')}
     ${it(D.cfg.plano === 'pro' ? 'sub:ptam' : 'travado:ptam', '<path d="M4 20V10l8-6 8 6v10z"/><path d="M9 20v-5h6v5"/>', 'Avaliação (PTAM)', 'Parecer Técnico de Avaliação Mercadológica com sua marca.', D.cfg.plano === 'pro' ? '' : 'Plano Pro')}
     ${it('travado:cpf', '<circle cx="11" cy="11" r="6"/><path d="m20 20-4.5-4.5"/>', 'Consulta CPF/CNPJ', 'Telefone e endereço atualizados de proprietários e clientes.', 'Plano Premium')}
-    ${it('medir', '<path d="M3 17 17 3l4 4L7 21z"/><path d="m7 13 2 2M10 10l2 2M13 7l2 2"/>', 'Medir área', 'Calcule a área com as medidas da trena: retângulo, 4 lados ou cômodos.')}
+    ${it('medir', '<path d="M3 17 17 3l4 4L7 21z"/><path d="m7 13 2 2M10 10l2 2M13 7l2 2"/>', 'Medir área', 'Calcule a área com as medidas da trena: retângulo, terreno irregular (3 a 10 lados) ou cômodos.')}
     ${it('sub:ajuda', '<circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.7.3-1 .9-1 1.7M12 17h.01"/>', 'Como usar', 'Passo a passo de cada parte do app.')}
     ${it('sub:ajustes', '<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M5 19l2-2M17 7l2-2"/>', 'Ajustes', 'Seus dados, logo e cópia de segurança.')}
   </div>`;
@@ -717,6 +717,7 @@ function formPTAM(d = {}) {
     <fieldset><legend>2. Identificação do imóvel</legend><div class="row" style="margin-bottom:8px">${sel('Imóvel cadastrado (opcional)', 'imovel', p.imovel, opsImv('— nenhum —', true))}<button class="btn sm ghost" id="ptPuxar">Puxar dados do imóvel</button></div>
       <div class="cols">${campo('Proprietário(a)', 'prop', p.prop)}${campo('Matrícula nº', 'matricula', p.matricula)}${campo('Cartório', 'cartorio', p.cartorio)}</div>${campo('Endereço completo ou localização', 'end', p.end)}</fieldset>
     <fieldset><legend>3. Caracterização</legend><div class="cols">${campo('Área do terreno (m²)', 'areaTerreno', p.areaTerreno || '', 'text', 'inputmode="decimal"')}${campo('Área construída (m²)', 'areaConst', p.areaConst || '', 'text', 'inputmode="decimal"')}${sel('Calcular sobre a área', 'areaRef', p.areaRef, [['construida', 'Construída'], ['terreno', 'Do terreno']])}${sel('Padrão', 'padrao', p.padrao, ['Baixo', 'Normal', 'Alto'])}${sel('Conservação', 'conservacao', p.conservacao, ['Ruim', 'Regular', 'Bom', 'Ótimo'])}${campo('Data da vistoria', 'vistoria', p.vistoria, 'date')}</div>
+      <button class="btn sm ghost" id="ptMedir" style="margin-bottom:10px">Medir área com a trena</button>
       ${area('Medidas, localização e confrontações', 'medidas', p.medidas)}${area('Acessórios e benfeitorias', 'benfeitorias', p.benfeitorias)}${area('Vizinhança e infraestrutura', 'vizinhanca', p.vizinhanca)}${area('Aproveitamento econômico', 'aproveitamento', p.aproveitamento)}</fieldset>
     <fieldset><legend>4. Pesquisa de mercado</legend><p class="meta" style="margin-top:0">Imóveis parecidos na mesma região. Fatores de localização e padrão: use acima de 1 quando o imóvel avaliado for <b>melhor</b> que a amostra, abaixo de 1 quando for pior. Deixe em branco para 1,00.</p>
       ${campo('Fator de oferta (margem de negociação)', 'fOferta', p.fOferta, 'text', 'inputmode="decimal"')}
@@ -729,6 +730,7 @@ function formPTAM(d = {}) {
     $('#ptAdd').onclick = () => { sync(); p.amostras.push({}); const y = corpo.scrollTop; desenhar(); $('#fCorpo').scrollTop = y; };
     corpo.querySelectorAll('[data-rm]').forEach(b => b.onclick = () => { sync(); p.amostras.splice(+b.dataset.rm, 1); const y = corpo.scrollTop; desenhar(); $('#fCorpo').scrollTop = y; });
     $('#ptPuxar').onclick = () => { sync(); const i = imv(p.imovel); if (!i) return toast('Escolha um imóvel cadastrado.'); const o = cli(i.prop); Object.assign(p, { prop: o ? o.nome : p.prop, matricula: i.matricula, cartorio: i.cartorio, end: [i.end, i.bairro, i.cidade].filter(Boolean).join(', '), areaTerreno: i.area || '', areaConst: i.construida || '', areaRef: num(i.construida) ? 'construida' : 'terreno', benfeitorias: p.benfeitorias || [composicao(i), i.desc].filter(Boolean).join('. '), medidas: p.medidas || (i.medidas ? i.medidas + ' (medição expedita com trena)' : '') }); const y = corpo.scrollTop; desenhar(); $('#fCorpo').scrollTop = y; toast('Dados do imóvel preenchidos.'); };
+    $('#ptMedir').onclick = () => { sync(); medirArea((r, modo) => { const v = Math.round(r.area * 100) / 100; if (modo === 'com') { p.areaConst = v; p.areaRef = 'construida'; } else { p.areaTerreno = v; if (!p.areaConst) p.areaRef = 'terreno'; if (r.txt && !p.medidas) p.medidas = r.txt + ' (medição expedita com trena)'; } const real = d.id ? D.docs.find(x => x.id === d.id) : null; if (real) { Object.assign(real, p); formPTAM(real); } else formPTAM(p); toast(modo === 'com' ? 'Área construída preenchida.' : 'Área do terreno preenchida.'); }, 'Usar no parecer'); };
     p.fotos = p.fotos || []; ligarFotos('ptF', p.fotos);
     ligarNovo({ salvarEstado: () => { sync(); return p; }, abrir: (st, c, id) => { st[c] = id; const real = d.id ? D.docs.find(x => x.id === d.id) : null; if (real) { Object.assign(real, st); formPTAM(real); } else formPTAM(st); } });
     $('#ptRes').innerHTML = resumoPT(calcPT(p));
@@ -1014,7 +1016,7 @@ function croqui(r) {
     ${r.cantos ? P.map((p, i) => { const vx = p[0] - cx, vy = p[1] - cy, n = Math.hypot(vx, vy) || 1; return `<circle cx="${p[0]}" cy="${p[1]}" r="4" fill="#2F4542"/><circle cx="${p[0] + vx / n * 13}" cy="${p[1] + vy / n * 13}" r="8" fill="#C8A06B"/><text x="${p[0] + vx / n * 13}" y="${p[1] + vy / n * 13 + 3.5}" text-anchor="middle" font-size="10" font-weight="700" fill="#fff">${i + 1}</text>`; }).join('') : ''}
   </svg>`;
 }
-function medirArea(volta) {
+function medirArea(volta, rotulo = 'Usar no imóvel') {
   const st = { modo: 'ret', n: 4, comodos: [{ n: 'Sala', l: '', c: '' }, { n: 'Quarto 1', l: '', c: '' }] };
   const des = () => {
     const f = (r, n, v) => `<label class="f">${r}<input data-m="${n}" inputmode="decimal" value="${esc(v ?? '')}" placeholder="metros"></label>`;
@@ -1029,7 +1031,7 @@ function medirArea(volta) {
       ${campos}<div id="arRes"></div>
       <div class="aviso" style="margin-top:10px">Medição expedita com trena, para conferência. Para matrícula, retificação de área, desmembramento ou georreferenciamento é preciso levantamento topográfico. <a href="${zap(ZAP_MONOLITOS, `Olá! Sou o corretor ${D.cfg.nome} e preciso de um levantamento topográfico de um imóvel.`)}" target="_blank" rel="noopener">Falar com a Monólitos Topografia</a></div>`,
       [{ t: 'Copiar medidas', cls: 'ghost', fn: async () => { const r = calcArea(st); if (!r || r.erro) return toast('Preencha as medidas.'); try { await navigator.clipboard.writeText(`${r.txt}. Área: ${m2(r.area)} m²${r.perim ? `; perímetro: ${m2(r.perim)} m` : ''} (medição expedita com trena).`); toast('Medidas copiadas.'); } catch (e) { toast('Não deu para copiar.'); } } },
-       ...(volta ? [{ t: 'Usar no imóvel', fn: () => { const r = calcArea(st); if (!r || r.erro) return toast('Preencha as medidas.'); volta(r, st.modo); } }] : [])]);
+       ...(volta ? [{ t: rotulo, fn: () => { const r = calcArea(st); if (!r || r.erro) return toast('Preencha as medidas.'); volta(r, st.modo); } }] : [])]);
     const c = $('#fCorpo');
     const res = () => { const r = calcArea(st); $('#arRes').innerHTML = !r ? (st.modo === 'poli' ? croqui(guia(st.n)) + '<p class="meta" style="text-align:center;margin:0">Exemplo da numeração dos cantos. Digite as medidas para ver o seu terreno.</p>' : '<div class="vazio" style="padding:14px">Digite as medidas para ver a área.</div>') : r.erro ? `<div class="aviso bad">${r.erro}</div>` : `${croqui(r)}<div class="kpis" style="margin-top:8px"><div class="kpi"><span>Área</span><b>${m2(r.area)} m²</b></div>${r.perim ? `<div class="kpi claro"><span>Perímetro</span><b>${m2(r.perim)} m</b></div>` : ''}</div>`; };
     c.oninput = e => { const t = e.target; if (t.dataset.m) st[t.dataset.m] = t.value; if (t.dataset.c !== undefined) st.comodos[+t.dataset.c][t.dataset.f] = t.value; res(); };

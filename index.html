@@ -1199,6 +1199,7 @@ async function nvEntrar(criar) {
   try {
     if (criar) {
       const j = await nvAuth('signup', { email: em, password: se, data: { licenca: 'FABIO-8984', aceite_termo: new Date().toISOString() } });
+      if (!j.access_token && (j.identities || (j.user && j.user.identities) || [1]).length === 0) { msg.innerHTML = 'Este e-mail já tem conta. Toque em <b>Entrar</b> abaixo e use a senha que você criou.'; return; }
       if (!j.access_token) { NS = { email: em }; nvSalvar(); abrir('Confirme o seu e-mail', `<p>Enviamos um e-mail para <b>${esc(em)}</b>. Abra o e-mail e toque em <b>Confirm your mail</b>.</p><p class="meta">O link abre o app e conclui a ativação da nuvem. Se não encontrar, olhe na caixa de spam.</p>`, [{ t: 'Ok', fn: fechar }]); return; }
       nvSessao(j);
     } else nvSessao(await nvAuth('token?grant_type=password', { email: em, password: se }));
@@ -1213,7 +1214,7 @@ async function nvRetornoLink() {
   history.replaceState(null, '', location.pathname + location.search);
   const j = { access_token: h.get('access_token'), refresh_token: h.get('refresh_token'), expires_in: +h.get('expires_in') || 3600 };
   try {
-    const r = await fetch(NV.url + '/auth/v1/user', { headers: { apikey: NV.key, Authorization: 'Bearer ' + j.access_token } }); const u = await r.json(); j.user = u; nvSessao(j);
+    const r = await fetch(NV.url + '/auth/v1/user', { headers: { apikey: NV.key, Authorization: 'Bearer ' + j.access_token } }); const u = await r.json(); if (!r.ok || !u.id) { telaNuvem('entrar'); $('#nvMsg').textContent = 'Este link já foi usado ou expirou. Entre com o seu e-mail e senha.'; return; } j.user = u; nvSessao(j);
     if (h.get('type') === 'recovery') { abrir('Nova senha', `<label class="f">Nova senha<input id="nvNova" type="password" autocomplete="new-password"></label><p id="nvMsg" class="meta"></p>`, [{ t: 'Salvar senha', fn: async () => { try { const t = await nvToken(); const r2 = await fetch(NV.url + '/auth/v1/user', { method: 'PUT', headers: { apikey: NV.key, Authorization: 'Bearer ' + t, 'Content-Type': 'application/json' }, body: JSON.stringify({ password: $('#nvNova').value }) }); if (!r2.ok) throw new Error('Senha não aceita (mínimo 6 caracteres).'); fechar(); toast('Senha alterada.'); nvSync(false); } catch (x) { $('#nvMsg').textContent = x.message; } } }]); return; }
     await nvPrimeiroAcesso(); toast('E-mail confirmado. Nuvem ativada!');
   } catch (e) { toast('Não foi possível concluir: ' + e.message); }
